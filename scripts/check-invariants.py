@@ -1128,6 +1128,15 @@ def selftest_watch_host(root: Path) -> tuple[str, str]:
     return ("pass" if r.returncode == 0 else "fail"), out.splitlines()[-1] if out else f"rc={r.returncode}"
 
 
+def selftest_x_bookmarks(root: Path) -> tuple[str, str]:
+    script = root / "skills/hype-or-ripe/scripts/x-bookmarks.py"
+    if not script.is_file():
+        return "fail", f"missing {script}"
+    r = run_cmd([sys.executable, str(script), "--self-test"], cwd=root)
+    out = (r.stdout or r.stderr or "").strip()
+    return ("pass" if r.returncode == 0 else "fail"), out.splitlines()[-1] if out else f"rc={r.returncode}"
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Verify Agent OS executable invariants.")
     ap.add_argument("--root", default="", help="Repository root (default: git root or script parent)")
@@ -1175,6 +1184,7 @@ def main() -> int:
             ("self-test:swift-monorepo", selftest_swift_monorepo, f"python3 {root}/scripts/check-invariants.py --root {root} --self-test"),
             ("self-test:t3-project-icon", selftest_t3_project_icon, f"python3 {root}/scripts/check-invariants.py --root {root} --self-test"),
             ("self-test:watch-host", selftest_watch_host, f"python3 {root}/scripts/check-invariants.py --root {root} --self-test --scope self-test:watch-host"),
+            ("self-test:x-bookmarks", selftest_x_bookmarks, f"python3 {root}/scripts/check-invariants.py --root {root} --self-test --scope self-test:x-bookmarks"),
             ("self-test:sync-isolated-home", selftest_sync_isolated_home, f"python3 {root}/scripts/check-invariants.py --root {root} --self-test"),
         ])
 

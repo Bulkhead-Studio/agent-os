@@ -82,7 +82,7 @@ When `~/.agents/local/AGENTS.local.md` exists, `sync.sh --apply` builds `.genera
 | Path | Role |
 |---|---|
 | [`AGENTS.md`](AGENTS.md) | Shared always-loaded global rules (`<= 4,096 B`) |
-| [`skills/`](skills/) | 14 core skills always indexed across harnesses (`<= 1,800` est. tokens) |
+| [`skills/`](skills/) | 15 core skills always indexed across harnesses (`<= 1,800` est. tokens) |
 | [`playbooks/`](playbooks/) | 7 on-demand playbooks loaded by path (zero always-loaded index cost) |
 | [`hooks/`](hooks/) | Deterministic PreToolUse command/resource guard (`guard-command.py`) & Stop syntax hook |
 | [`sync.sh`](sync.sh) | Single installer (`--apply`) and verifier (`--check`, `--repo-only`, `--home-only`) |

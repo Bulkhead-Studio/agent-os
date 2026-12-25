@@ -1,11 +1,11 @@
 ---
 name: repo-knowledge-stack
 description: >-
-  Structure repository documentation, migrate legacy docs to Code-as-Truth,
-  enforce 5-bucket Markdown placement, OSS hygiene gates, Agent OS contracts,
-  decisions/god-file ratchets, and zero-drift knowledge compilation. Trigger
-  when setting up, migrating, or auditing AGENTS.md, nested READMEs,
-  doc/link/privacy linters, forks, or knowledge compilers.
+  Convert projects to Agent OS, bootstrap global/project agent docs, migrate
+  legacy docs to Code-as-Truth, and enforce 5-bucket Markdown placement,
+  contracts, decisions/god-file ratchets, and zero-drift knowledge compilation.
+  Trigger when adopting Agent OS, setting up or auditing AGENTS.md,
+  CLAUDE.md, DECISIONS.md, nested READMEs, forks, or doc/privacy gates.
 ---
 
 # Repo Knowledge Stack & Legacy Doc Migration
@@ -39,11 +39,12 @@ Duplicating volatile constants, counts, ports, or wire schemas in Markdown cause
 When adopting the Code-as-Truth standard on an existing repository with shadow `docs/`/`specs/`/`notes/` trees or bloated instructions:
 1. **Baseline & consumer inventory:** Run `~/.agents/bin/aos doctor <repo> --json` (and `git ls-files '*.md'`) to inventory every tracked Markdown file, doc asset, and symlink. Identify maintained, published, generated, and machine-consumed files (e.g., package manifests, external doc links, `third_party/` licenses, `qa/stories/` fixtures) before moving anything. Preserve unrelated dirty edits.
 2. **Zero-data-loss bucket mapping:** Route each section to **one** canonical bucket above—move code details into code/tests/module headers, consolidate decisions into `DECISIONS.md`, extract repeatable procedures into `.agents/skills/<name>/SKILL.md`, keep dated external observations in code or `.agents/skills/<domain>/references/<subject>.md` (stripping stale narrative conclusions), thin component `README.md`s (`<= 60L`), add Tier 2/3 README banner + badges, and move actionable tasks to GitHub Issues (retiring `TODO.md`, `PRD.md`, `PROGRESS.md`, `FOLLOWUPS.md`, and shadow dirs).
-3. **Adopt, rebase links & verify consumers:**
-   - Run `~/.agents/bin/aos adopt <repo>` to install git hooks, scaffold `.agents/contract.toml`, normalize `CLAUDE.md` (`@AGENTS.md`), and sync hash-stamped `check-docs.sh` + `check-private.sh`.
+3. **Adopt, resolve triage, rebase links & verify consumers:**
+   - Run `~/.agents/bin/aos adopt <repo> --tier 2 --json` to install git hooks, non-destructively scaffold missing root contract docs, `.agents/contract.toml`, `check-invariants.py`, and hash-stamped gates, and inspect its `triage` + `next_steps` output.
+   - Resolve every `triage` item: merge any existing non-pointer `CLAUDE.md` and legacy AI instruction files (`.cursorrules`, `.cursor/rules`, `.github/copilot-instructions.md`, `.windsurfrules`, `.clinerules`) into `AGENTS.md` (keeping `<= 40L`) or `.agents/skills/`, replace `CLAUDE.md` with `@AGENTS.md`, retire `TODO.md`/`PRD.md`/`PROGRESS.md`/`FOLLOWUPS.md`/`NOTES.md` to GitHub Issues/`DECISIONS.md`, move bare `skills/` to `.agents/skills/`, and add missing 3–8L module doc-headers.
    - Rebase inbound and outbound relative links for every moved file; grep tracked scripts, manifests, packaging configs, and CI for old paths.
    - Verify what discovery, build, and install consumers see before and after (e.g., confirm reference Markdown under `.agents/skills/*/references/` is not picked up as a runtime profile or skill manifest).
-   - Run repo tests, `check-invariants.py --self-test`, `~/.agents/bin/aos doctor <repo>`, and `git diff --check`; report retained exceptions and checks honestly.
+   - Run repo tests, `~/.agents/bin/aos doctor <repo> --run-invariants`, and `git diff --check`; report retained exceptions and checks honestly.
 
 ## Personal-vs-OSS Boundary & Standalone Gates
 - **Keep in `~/.agents/local/` or private ops repos:** personal autonomy, model routing, work-org blocks, LAN topology (`[private] allow_rules` in `.agents/contract.toml` for private ops only; secret/key/signing rules are non-exemptable).
@@ -58,10 +59,10 @@ When adopting the Code-as-Truth standard on an existing repository with shadow `
 
 ## Commands (`aos` + Portable Gates)
 ```sh
-~/.agents/bin/aos new ~/Code/my-app --tier 2 --private   # Day-0 repo passing all gates on commit #1
-~/.agents/bin/aos adopt ~/Code/legacy-repo               # wire contract, git hooks & stamped gates
-~/.agents/bin/aos gates sync --all                       # sync canonical check-docs.sh & check-private.sh
-~/.agents/bin/aos doctor --all [--json]                  # fleet-wide audit + Markdown inventory
+~/.agents/bin/aos new ~/Code/my-app --tier 2 --visibility private   # Day-0 repo passing all gates on commit #1
+~/.agents/bin/aos adopt ~/Code/legacy-repo --tier 2 --json          # wire contract, hooks, missing docs & triage
+~/.agents/bin/aos gates sync --all                                  # sync canonical check-docs.sh & check-private.sh
+~/.agents/bin/aos doctor --all [--run-invariants] [--json]          # fleet-wide audit + Markdown inventory
 
 # Standalone inside any repo:
 ./scripts/check-docs.sh [--json] [--self-test]

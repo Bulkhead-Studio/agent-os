@@ -123,6 +123,8 @@ def _cmd_adopt(args: argparse.Namespace) -> int:
             print(f"  + {ch}")
         for tr in res["triage"]:
             print(f"  ! triage: {tr}", file=sys.stderr)
+        for step in res.get("next_steps", []):
+            print(f"  next: {step}")
     return 0
 
 
@@ -161,8 +163,8 @@ def build_parser() -> argparse.ArgumentParser:
         epilog=(
             "Examples:\n"
             "  aos doctor --all --json\n"
-            "  aos new ~/Code/my-app --tier 2 --private\n"
-            "  aos adopt ~/Code/my-legacy-repo --tier 2 --public\n"
+            "  aos new ~/Code/my-app --tier 2 --visibility private\n"
+            "  aos adopt ~/Code/my-legacy-repo --tier 2 --json\n"
             "  aos gates sync --all --check\n"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -188,7 +190,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_new.add_argument("--json", action="store_true", help="Emit JSON result to stdout")
     p_new.set_defaults(func=_cmd_new)
 
-    p_adopt = sub.add_parser("adopt", help="Non-destructively adopt an existing repo onto Agent OS contract")
+    p_adopt = sub.add_parser(
+        "adopt",
+        help="Non-destructively adopt an existing repo onto Agent OS (scaffolds missing docs/gates + emits triage)",
+    )
     p_adopt.add_argument("path", nargs="?", default="", help="Target repo path (default: cwd)")
     p_adopt.add_argument("--tier", type=int, choices=(1, 2, 3), default=None)
     p_adopt.add_argument("--visibility", choices=("private", "public"), default=None)

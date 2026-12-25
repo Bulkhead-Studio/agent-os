@@ -173,7 +173,7 @@ def check_module_doc_headers(root: Path, *, only_files: set[str] | None = None) 
     files = _scoped_files(root, only_files)
     entry_re = re.compile(
         r"^(?:src/(?:lib|main)\.rs|crates/[^/]+/src/lib\.rs|aoslib/[^/]+\.py|"
-        r"src/[^/]+/(?:__init__|cli)\.py|"
+        r"src/(?:app|main|cli|__init__)\.py|src/[^/]+/(?:__init__|cli|app|main)\.py|"
         r"(?:(?:apps|tools)/[^/]+/(?:App/)?)?Sources/(?:[^/]+/)?(?:[^/]+App|main)\.swift)$"
     )
     targets = [rel for rel in files if entry_re.match(rel) and (root / rel).is_file()]

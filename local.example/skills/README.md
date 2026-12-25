@@ -21,4 +21,4 @@ ln -s ~/Code/my-private-ops/agent-os-local ~/.agents/local
 ~/.agents/sync.sh --apply
 ```
 
-Each local skill folder must use a unique name (never colliding with a tracked core skill in [`skills/`](../../skills/)). For guard overrides, copy [`guard.local.json.example`](../guard.local.json.example) to `~/.agents/local/guard.json`.
+Each local skill folder must use a unique name (never colliding with a tracked core skill in [`skills/`](../../skills/)). For guard overrides, copy [`guard.json.example`](../guard.json.example) to `~/.agents/local/guard.json`.

@@ -293,7 +293,13 @@ def discover_fleet_repos(agent_os_root: Path, code_dir: Path, *, include_externa
             continue
         owner = detect_remote_owner(entry).lower()
         if not include_external and my_owner and owner and owner != my_owner and not contract["has_file"]:
-            skipped.append({"name": entry.name, "reason": f"external remote owner ({owner})"})
+            skipped.append({
+                "name": entry.name,
+                "reason": (
+                    f"not adopted (no .agents/contract.toml; remote owner '{owner}'; "
+                    "run aos adopt or pass --include-external)"
+                ),
+            })
             continue
         managed.append(entry)
     return managed, skipped

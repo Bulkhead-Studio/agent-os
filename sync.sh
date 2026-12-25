@@ -347,11 +347,14 @@ apply_links() {
         effective_agents="$AGENTS_HOME/.generated/AGENTS.effective.md"
     fi
 
+    local wired_summary=""
+
     # Codex CLI (reads ~/.agents/skills natively; local skills symlinked there & git-excluded above)
     if [ -d "$HOME/.codex" ]; then
         link_clean "$effective_agents" "$HOME/.codex/AGENTS.md"
         link_clean "$AGENTS_HOME/hooks/codex-hooks.json" "$HOME/.codex/hooks.json"
         link_clean "$AGENTS_HOME/hooks/codex-default.rules" "$HOME/.codex/rules/default.rules"
+        wired_summary="${wired_summary:+${wired_summary}, }codex"
     fi
 
     # Antigravity (AGY) — also ensure ~/.gemini/config exists when T3 AGY profiles are present
@@ -363,10 +366,11 @@ apply_links() {
         link_clean "$HOME/.gemini/config/AGENTS.md" "$HOME/.gemini/GEMINI.md"
         link_skills "$HOME/.gemini/config/skills"
         link_clean "$AGENTS_HOME/hooks/agy-hooks.json" "$HOME/.gemini/config/hooks.json"
+        wired_summary="${wired_summary:+${wired_summary}, }agy"
     fi
 
     # T3 Code Antigravity provider profiles (Linux ~/.t3 + macOS ~/Library/Application Support/*)
-    local root prof
+    local root prof t3_wired=0
     while IFS= read -r root; do
         [ -n "$root" ] || continue
         for prof in "$root"/*; do
@@ -388,14 +392,19 @@ apply_links() {
                 link_clean "$HOME/.gemini/config/skills" "$prof/config/skills"
             fi
             link_clean "$HOME/.gemini/config/hooks.json" "$prof/config/hooks.json"
+            t3_wired=1
         done
     done <<< "$t3_roots_raw"
+    if [ "$t3_wired" -eq 1 ]; then
+        wired_summary="${wired_summary:+${wired_summary}, }t3-agy"
+    fi
 
     # Claude Code (hooks live inside its own settings.json, so they are merged)
     if [ -d "$HOME/.claude" ]; then
         link_clean "$effective_agents" "$HOME/.claude/CLAUDE.md"
         link_skills "$HOME/.claude/skills"
         python3 "$AGENTS_DIR/scripts/wire-claude.py" --apply
+        wired_summary="${wired_summary:+${wired_summary}, }claude"
     fi
 
     # Every new `git init`/`clone` gets the secret and PII hooks.
@@ -403,6 +412,16 @@ apply_links() {
         git config --global init.templateDir "$AGENTS_HOME/scripts/git-template"
         # This checkout was cloned before the template was set.
         "$AGENTS_DIR/scripts/install-git-hooks.sh" "$AGENTS_DIR" >/dev/null
+    fi
+
+    if [ -n "$wired_summary" ]; then
+        echo "sync.sh: wired harnesses: $wired_summary"
+    else
+        echo "sync.sh: no harness config dirs detected yet (~/.codex, ~/.gemini, ~/.claude) — re-run --apply after installing a harness"
+    fi
+
+    if [ -n "$BACKUP_DIR" ] && [ ! -f "$AGENTS_HOME/local/AGENTS.local.md" ]; then
+        echo "sync.sh: migrate any personal rules from $BACKUP_DIR into ~/.agents/local/AGENTS.local.md and re-run ~/.agents/sync.sh --apply"
     fi
 }
 

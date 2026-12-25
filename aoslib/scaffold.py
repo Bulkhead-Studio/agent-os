@@ -20,6 +20,7 @@ from typing import Any
 
 from aoslib.contract import (
     CANONICAL_GATES,
+    TIER_DEFAULTS,
     canonical_gate_path,
     canonical_gate_sha,
     detect_ecosystems,
@@ -29,7 +30,20 @@ from aoslib.contract import (
     render_contract_toml,
     render_stamped_gate,
 )
-from aoslib.probes import check_t3_project_icon
+from aoslib.probes import check_module_doc_headers, check_t3_project_icon
+
+_STARTER_GITIGNORE = (
+    ".DS_Store\n"
+    "__pycache__/\n"
+    "*.py[cod]\n"
+    ".env\n"
+    ".env.*\n"
+    "!.env.example\n"
+    "LocalSigning.xcconfig\n"
+    "*.p12\n"
+    "*.p8\n"
+    "*.mobileprovision\n"
+)
 
 
 def _write_text(path: Path, content: str, *, executable: bool = False, dry_run: bool = False) -> None:
@@ -319,16 +333,106 @@ if __name__ == "__main__":
 '''
 
 
+def _render_starter_agents_md(
+    repo_name: str,
+    gates_dir: str,
+    *,
+    ecosystems: list[str] | None = None,
+) -> str:
+    eco_line = f"- Detected ecosystems: {', '.join(ecosystems)}.\n" if ecosystems else ""
+    return (
+        f"# {repo_name} (`AGENTS.md`)\n\n"
+        f"Code, tests, module headers (`INVARIANT:`/`WHY:` tags), and `{gates_dir}/check-invariants.py` are the source of truth.\n\n"
+        "## Commands\n\n"
+        "```sh\n"
+        f"./{gates_dir}/check-invariants.py && ./{gates_dir}/check-invariants.py --self-test\n"
+        f"./{gates_dir}/check-docs.sh && ./{gates_dir}/check-private.sh\n"
+        "```\n\n"
+        "## Rules Automated Checks Cannot Catch\n\n"
+        f"{eco_line}"
+        "- Document top-level modules with 3-8 line ownership/invariant headers and preserve `INVARIANT:`/`WHY:` comments unless the underlying constraint is removed.\n"
+        "- Record consequential tooling, architecture, and rejected alternatives in `DECISIONS.md` (1-3 lines per entry).\n"
+        "- Track roadmap and follow-up work in GitHub Issues, never Markdown checklists.\n"
+    )
+
+
+def _render_starter_decisions_md() -> str:
+    return (
+        "# Architectural Decisions & Rejected Graveyard (`DECISIONS.md`)\n\n"
+        "Append-only ledger of *why* and *what was rejected* (1-3 lines per entry; code shows *how*).\n\n"
+        "## Tooling & Architecture\n\n"
+        "- **D-001 (Tooling & Rebuild vs. Reuse):** Pending initial stack selection — compare SOTA/niche options and record why we reused or rebuilt here before shipping v1.\n"
+    )
+
+
+def _render_starter_security_md() -> str:
+    return (
+        "# Security Policy\n\n"
+        "- Never commit secrets, private keys, personal identifiers, RFC 1918 LAN addresses, or signing profiles.\n"
+        "- Enforce trust boundaries deterministically in code with negative-control tests.\n"
+    )
+
+
+def _render_starter_readme_md(
+    name: str,
+    *,
+    tier: int,
+    gates_dir: str = "scripts",
+    banner_rel: str = "",
+    include_invariants_link: bool = True,
+) -> str:
+    inv_row = (
+        f"| Executable invariants & negative controls | [`{gates_dir}/check-invariants.py`]({gates_dir}/check-invariants.py) |\n"
+        if include_invariants_link
+        else ""
+    )
+    if tier >= 2:
+        inv_badge = (
+            f'  <a href="{gates_dir}/check-invariants.py"><img src="https://img.shields.io/badge/Gates-Self--Tested-3f9972?style=flat-square&labelColor=101116" alt="Self-tested invariants" /></a>\n'
+            if include_invariants_link
+            else '  <a href="AGENTS.md"><img src="https://img.shields.io/badge/Rules-AGENTS.md-3f9972?style=flat-square&labelColor=101116" alt="Agent rules" /></a>\n'
+        )
+        return (
+            '<p align="center">\n'
+            f'  <img src="{banner_rel}" width="820" alt="{name} — project hero banner" />\n'
+            "</p>\n\n"
+            '<p align="center">\n'
+            f'  <a href=".agents/contract.toml"><img src="https://img.shields.io/badge/Agent--OS-Tier_{tier}-efe9df?style=flat-square&labelColor=101116" alt="Agent-OS Tier {tier}" /></a>\n'
+            f"{inv_badge}"
+            '  <a href="SECURITY.md"><img src="https://img.shields.io/badge/Security-SECURITY.md-3f9972?style=flat-square&labelColor=101116" alt="Security policy" /></a>\n'
+            "</p>\n\n"
+            "---\n\n"
+            f"**{name}** — one-sentence purpose and core value proposition.\n\n"
+            "## Start here\n\n"
+            "| Need | Entry Point |\n"
+            "|---|---|\n"
+            "| Agent instructions & verification gates | [`AGENTS.md`](AGENTS.md) |\n"
+            "| Architectural decisions & rejected options | [`DECISIONS.md`](DECISIONS.md) |\n"
+            "| Trust boundaries & security policy | [`SECURITY.md`](SECURITY.md) |\n"
+            f"{inv_row}"
+        )
+    return (
+        f"# {name}\n\n"
+        "One-sentence purpose and quickstart.\n\n"
+        "## Start here\n\n"
+        "| Need | Entry Point |\n"
+        "|---|---|\n"
+        "| Agent instructions & verification gates | [`AGENTS.md`](AGENTS.md) |\n"
+        f"{inv_row}"
+    )
+
+
 def sync_gates_for_repo(
     agent_os_root: Path,
     repo_root: Path,
     *,
     check_only: bool = False,
     dry_run: bool = False,
+    gates_dir: str | None = None,
 ) -> dict[str, Any]:
     repo_root = repo_root.resolve()
     contract = load_repo_contract(repo_root, agent_os_root)
-    gates_dir = contract["gates"]["dir"]
+    resolved_gates_dir = gates_dir if gates_dir is not None else contract["gates"]["dir"]
     gates_cfg = contract["gates"]
 
     actions: list[dict[str, str]] = []
@@ -344,19 +448,19 @@ def sync_gates_for_repo(
             spdx_license=str(gates_cfg.get("spdx_license", "MIT")),
             spdx_copyright=list(gates_cfg.get("spdx_copyright", [])),
         )
-        target = repo_root / gates_dir / gname
+        target = repo_root / resolved_gates_dir / gname
         if target.is_file():
             declared, actual_sha = read_gate_stamp(target)
             if declared == expected_sha and actual_sha == expected_sha:
-                actions.append({"gate": f"{gates_dir}/{gname}", "status": "up-to-date", "sha": expected_sha})
+                actions.append({"gate": f"{resolved_gates_dir}/{gname}", "status": "up-to-date", "sha": expected_sha})
                 continue
         drifted = True
         if check_only:
-            actions.append({"gate": f"{gates_dir}/{gname}", "status": "drift", "sha": expected_sha})
+            actions.append({"gate": f"{resolved_gates_dir}/{gname}", "status": "drift", "sha": expected_sha})
         else:
             _write_text(target, rendered, executable=True, dry_run=dry_run)
             actions.append({
-                "gate": f"{gates_dir}/{gname}",
+                "gate": f"{resolved_gates_dir}/{gname}",
                 "status": "would-update" if dry_run else "updated",
                 "sha": expected_sha,
             })
@@ -364,7 +468,7 @@ def sync_gates_for_repo(
     return {
         "repo": repo_root.name,
         "path": str(repo_root),
-        "gates_dir": gates_dir,
+        "gates_dir": resolved_gates_dir,
         "ok": (not drifted) if check_only else True,
         "actions": actions,
     }
@@ -394,85 +498,33 @@ def create_new_repo(
     _write_text(target / ".agents/contract.toml", contract_toml, dry_run=dry_run)
     created.append(".agents/contract.toml")
 
-    agents_md = (
-        f"# {name} (`AGENTS.md`)\n\n"
-        "Code, tests, module headers (`INVARIANT:`/`WHY:` tags), and `scripts/check-invariants.py` are the source of truth.\n\n"
-        "## Commands\n\n"
-        "```sh\n"
-        "./scripts/check-invariants.py && ./scripts/check-invariants.py --self-test\n"
-        "./scripts/check-docs.sh && ./scripts/check-private.sh\n"
-        "```\n\n"
-        "## Rules Automated Checks Cannot Catch\n\n"
-        "- Document top-level modules with 3-8 line ownership/invariant headers and preserve `INVARIANT:`/`WHY:` comments unless the underlying constraint is removed.\n"
-        "- Record consequential tooling, architecture, and rejected alternatives in `DECISIONS.md` (1-3 lines per entry).\n"
-        "- Track roadmap and follow-up work in GitHub Issues, never Markdown checklists.\n"
-    )
-    _write_text(target / "AGENTS.md", agents_md, dry_run=dry_run)
+    _write_text(target / "AGENTS.md", _render_starter_agents_md(name, "scripts"), dry_run=dry_run)
     created.append("AGENTS.md")
 
     _write_text(target / "CLAUDE.md", "@AGENTS.md\n", dry_run=dry_run)
     created.append("CLAUDE.md")
 
+    banner_rel = ""
     if tier >= 2:
         banner_rel = f"assets/{name}-banner.svg"
         _write_text(target / banner_rel, render_starter_banner_svg(name, tier=tier), dry_run=dry_run)
         created.append(banner_rel)
 
-        readme_md = (
-            '<p align="center">\n'
-            f'  <img src="{banner_rel}" width="820" alt="{name} — project hero banner" />\n'
-            "</p>\n\n"
-            '<p align="center">\n'
-            f'  <a href=".agents/contract.toml"><img src="https://img.shields.io/badge/Agent--OS-Tier_{tier}-efe9df?style=flat-square&labelColor=101116" alt="Agent-OS Tier {tier}" /></a>\n'
-            '  <a href="scripts/check-invariants.py"><img src="https://img.shields.io/badge/Gates-Self--Tested-3f9972?style=flat-square&labelColor=101116" alt="Self-tested invariants" /></a>\n'
-            '  <a href="SECURITY.md"><img src="https://img.shields.io/badge/Security-SECURITY.md-3f9972?style=flat-square&labelColor=101116" alt="Security policy" /></a>\n'
-            "</p>\n\n"
-            "---\n\n"
-            f"**{name}** — one-sentence purpose and core value proposition.\n\n"
-            "## Start here\n\n"
-            "| Need | Entry Point |\n"
-            "|---|---|\n"
-            "| Agent instructions & verification gates | [`AGENTS.md`](AGENTS.md) |\n"
-            "| Architectural decisions & rejected options | [`DECISIONS.md`](DECISIONS.md) |\n"
-            "| Trust boundaries & security policy | [`SECURITY.md`](SECURITY.md) |\n"
-            "| Executable invariants & negative controls | [`scripts/check-invariants.py`](scripts/check-invariants.py) |\n"
-        )
-    else:
-        readme_md = (
-            f"# {name}\n\n"
-            "One-sentence purpose and quickstart.\n\n"
-            "## Start here\n\n"
-            "| Need | Entry Point |\n"
-            "|---|---|\n"
-            "| Agent instructions & verification gates | [`AGENTS.md`](AGENTS.md) |\n"
-            "| Executable invariants & negative controls | [`scripts/check-invariants.py`](scripts/check-invariants.py) |\n"
-        )
-    _write_text(target / "README.md", readme_md, dry_run=dry_run)
+    _write_text(
+        target / "README.md",
+        _render_starter_readme_md(name, tier=tier, gates_dir="scripts", banner_rel=banner_rel),
+        dry_run=dry_run,
+    )
     created.append("README.md")
 
     if tier >= 2:
-        decisions_md = (
-            "# Architectural Decisions & Rejected Graveyard (`DECISIONS.md`)\n\n"
-            "Append-only ledger of *why* and *what was rejected* (1-3 lines per entry; code shows *how*).\n\n"
-            "## Tooling & Architecture\n\n"
-            "- **D-001 (Tooling & Rebuild vs. Reuse):** Pending initial stack selection — compare SOTA/niche options and record why we reused or rebuilt here before shipping v1.\n"
-        )
-        _write_text(target / "DECISIONS.md", decisions_md, dry_run=dry_run)
+        _write_text(target / "DECISIONS.md", _render_starter_decisions_md(), dry_run=dry_run)
         created.append("DECISIONS.md")
 
-        security_md = (
-            "# Security Policy\n\n"
-            "- Never commit secrets, private keys, personal identifiers, RFC 1918 LAN addresses, or signing profiles.\n"
-            "- Enforce trust boundaries deterministically in code with negative-control tests.\n"
-        )
-        _write_text(target / "SECURITY.md", security_md, dry_run=dry_run)
+        _write_text(target / "SECURITY.md", _render_starter_security_md(), dry_run=dry_run)
         created.append("SECURITY.md")
 
-    _write_text(
-        target / ".gitignore",
-        ".DS_Store\n__pycache__/\n*.py[cod]\n.env\n.env.*\n!.env.example\nLocalSigning.xcconfig\n*.p12\n*.p8\n*.mobileprovision\n",
-        dry_run=dry_run,
-    )
+    _write_text(target / ".gitignore", _STARTER_GITIGNORE, dry_run=dry_run)
     created.append(".gitignore")
 
     sync_gates_for_repo(agent_os_root, target, dry_run=dry_run)
@@ -510,6 +562,14 @@ def adopt_repo(
     chosen_vis = visibility if visibility is not None else str(existing["repo"]["visibility"])
     chosen_gdir = gates_dir if gates_dir is not None else detect_gates_dir(root, existing)
     skills_dir = str(existing["skills"]["dir"])
+    ecosystems = detect_ecosystems(root)
+    is_fork = existing["repo"].get("mode") == "fork"
+
+    contract_path = root / ".agents" / "contract.toml"
+    has_contract = contract_path.is_file()
+    tdef = TIER_DEFAULTS.get(chosen_tier, TIER_DEFAULTS[2])
+    max_lines = int(existing["docs"]["agents_max_lines"]) if has_contract else int(tdef["agents_max_lines"])
+    max_bytes = int(existing["docs"]["agents_max_bytes"]) if has_contract else int(tdef["agents_max_bytes"])
 
     changes: list[str] = []
     triage: list[str] = []
@@ -518,13 +578,92 @@ def adopt_repo(
     install_hooks(agent_os_root, root, dry_run=dry_run)
     changes.append("git hooks (pre-commit + pre-push)")
 
-    # 2. Ensure .agents/contract.toml exists
-    has_banner, has_badges = _probe_readme_visuals(agent_os_root, root)
+    # 2. Non-destructively scaffold missing root contract docs (standalone repos only; never overwrite existing files)
+    inv_path = root / chosen_gdir / "check-invariants.py"
+    has_invariants_script = inv_path.is_file() or not existing["gates"].get("invariants_cmd")
+
+    has_banner, has_badges = False, False
+    if not is_fork:
+        readme_path = root / "README.md"
+        if not readme_path.exists() and not readme_path.is_symlink():
+            banner_rel = ""
+            if chosen_tier >= 2:
+                banner_rel = f"assets/{root.name}-banner.svg"
+                banner_path = root / banner_rel
+                if not banner_path.exists() and not banner_path.is_symlink():
+                    _write_text(banner_path, render_starter_banner_svg(root.name, tier=chosen_tier), dry_run=dry_run)
+                    changes.append(banner_rel)
+                has_banner, has_badges = True, True
+            _write_text(
+                readme_path,
+                _render_starter_readme_md(
+                    root.name,
+                    tier=chosen_tier,
+                    gates_dir=chosen_gdir,
+                    banner_rel=banner_rel,
+                    include_invariants_link=has_invariants_script,
+                ),
+                dry_run=dry_run,
+            )
+            changes.append("README.md (starter)")
+        else:
+            has_banner, has_badges = _probe_readme_visuals(agent_os_root, root)
+
+        agents_path = root / "AGENTS.md"
+        if not agents_path.exists() and not agents_path.is_symlink():
+            _write_text(
+                agents_path,
+                _render_starter_agents_md(root.name, chosen_gdir, ecosystems=ecosystems),
+                dry_run=dry_run,
+            )
+            changes.append("AGENTS.md (starter)")
+            triage.append(f"customize starter AGENTS.md with real build/test commands (keep <= {max_lines}L)")
+        elif agents_path.is_file():
+            agents_raw = agents_path.read_bytes()
+            agents_bytes = len(agents_raw)
+            agents_lines = len(agents_raw.decode("utf-8", errors="replace").splitlines())
+            over: list[str] = []
+            if agents_lines > max_lines:
+                over.append(f"{agents_lines}L > {max_lines}L")
+            if max_bytes > 0 and agents_bytes > max_bytes:
+                over.append(f"{agents_bytes}B > {max_bytes}B")
+            if over:
+                triage.append(
+                    f"trim AGENTS.md ({', '.join(over)}) -> move details into code/invariants and workflows into {skills_dir}/"
+                )
+
+        decisions_path = root / "DECISIONS.md"
+        if chosen_tier >= 2 and not decisions_path.exists() and not decisions_path.is_symlink():
+            _write_text(decisions_path, _render_starter_decisions_md(), dry_run=dry_run)
+            changes.append("DECISIONS.md (starter)")
+
+        security_path = root / "SECURITY.md"
+        if chosen_tier >= 2 and not security_path.exists() and not security_path.is_symlink():
+            _write_text(security_path, _render_starter_security_md(), dry_run=dry_run)
+            changes.append("SECURITY.md (starter)")
+
+        # Preserve existing non-pointer CLAUDE.md and emit explicit merge triage.
+        claude_path = root / "CLAUDE.md"
+        if claude_path.is_symlink() or not claude_path.exists():
+            if claude_path.is_symlink() and not dry_run:
+                claude_path.unlink()
+            _write_text(claude_path, "@AGENTS.md\n", dry_run=dry_run)
+            changes.append("CLAUDE.md (@AGENTS.md)")
+        elif claude_path.is_file() and claude_path.read_text(encoding="utf-8", errors="replace").strip() != "@AGENTS.md":
+            triage.append(
+                f"merge existing CLAUDE.md into AGENTS.md (<= {max_lines}L) then replace CLAUDE.md with '@AGENTS.md'"
+            )
+
+        gitignore_path = root / ".gitignore"
+        if not gitignore_path.exists() and not gitignore_path.is_symlink():
+            _write_text(gitignore_path, _STARTER_GITIGNORE, dry_run=dry_run)
+            changes.append(".gitignore")
+
+    # 3. Ensure .agents/contract.toml exists
     decisions_path = root / "DECISIONS.md"
     existing_dec_bytes = len(decisions_path.read_bytes()) if decisions_path.is_file() else 0
     dec_cap = 20480 if (chosen_tier >= 2 and existing_dec_bytes <= 20480) else 0
-    contract_path = root / ".agents" / "contract.toml"
-    if not contract_path.is_file():
+    if not has_contract:
         toml_text = render_contract_toml(
             tier=chosen_tier,
             visibility=chosen_vis,
@@ -537,49 +676,85 @@ def adopt_repo(
         )
         _write_text(contract_path, toml_text, dry_run=dry_run)
         changes.append(".agents/contract.toml")
-    if chosen_tier >= 2 and existing_dec_bytes > 20480:
+    if not is_fork and chosen_tier >= 2 and existing_dec_bytes > 20480:
         triage.append(
             f"DECISIONS.md is {existing_dec_bytes}B (> 20480B) -> archive older entries to DECISIONS-ARCHIVE.md and set decisions_max_bytes = 20480"
         )
 
-    # 3. Ensure CLAUDE.md is a regular '@AGENTS.md' pointer
-    claude_path = root / "CLAUDE.md"
-    if claude_path.is_symlink() or not claude_path.is_file():
-        if claude_path.is_symlink() and not dry_run:
-            claude_path.unlink()
-        _write_text(claude_path, "@AGENTS.md\n", dry_run=dry_run)
-        changes.append("CLAUDE.md (@AGENTS.md)")
-
     # 4. Sync canonical stamped check-docs.sh + check-private.sh
-    sync_res = sync_gates_for_repo(agent_os_root, root, dry_run=dry_run)
+    sync_res = sync_gates_for_repo(agent_os_root, root, dry_run=dry_run, gates_dir=chosen_gdir)
     for act in sync_res["actions"]:
         if act["status"] != "up-to-date":
             changes.append(f"{act['gate']} ({act['status']})")
 
-    # 5. Scaffold starter check-invariants.py only if absent
-    inv_path = root / chosen_gdir / "check-invariants.py"
-    if not inv_path.is_file() and not existing["gates"].get("invariants_cmd"):
+    # 5. Scaffold starter check-invariants.py only if absent (skipped on live-synced forks)
+    if not is_fork and not inv_path.is_file() and not existing["gates"].get("invariants_cmd"):
         _write_text(inv_path, render_starter_invariants_py(root.name, chosen_gdir), executable=True, dry_run=dry_run)
         changes.append(f"{chosen_gdir}/check-invariants.py (starter)")
 
     # 6. Non-destructive migration triage hints
-    for entry in sorted(root.iterdir(), key=lambda p: p.name.lower()):
-        if entry.is_dir() and entry.name.lower() in ("docs", "specs", "notes"):
-            count = sum(1 for p in entry.rglob("*") if p.is_file())
-            triage.append(f"migrate shadow dir {entry.name}/ ({count} files) via repo-knowledge-stack")
-    bare_skills = root / "skills"
-    if skills_dir != "skills" and bare_skills.is_dir() and not bare_skills.is_symlink():
-        found = list(bare_skills.glob("*/SKILL.md"))
-        if found:
-            triage.append(f"move {len(found)} skill(s) from bare skills/ -> .agents/skills/ for AGY/Codex discovery")
-    if chosen_tier >= 2 and (not has_banner or not has_badges):
-        missing_parts = [p for p, ok in (("hero banner (1280x320, width=820)", has_banner), ("linked badge strip (>=2)", has_badges)) if not ok]
-        triage.append(
-            f"add README {' + '.join(missing_parts)} and enable require_readme_banner/require_readme_badges in .agents/contract.toml"
+    if not is_fork:
+        banned_root_docs = {"todo.md", "followups.md", "prd.md", "progress.md", "notes.md"}
+        for entry in sorted(root.iterdir(), key=lambda p: p.name.lower()):
+            if entry.is_dir() and entry.name.lower() in ("docs", "specs", "notes"):
+                count = sum(1 for p in entry.rglob("*") if p.is_file())
+                triage.append(
+                    f"migrate shadow dir {entry.name}/ ({count} files) via ~/.agents/skills/repo-knowledge-stack/SKILL.md"
+                )
+            elif entry.is_file() and entry.name.lower() in banned_root_docs:
+                triage.append(
+                    f"retire root planning doc {entry.name} -> move tasks to GitHub Issues and durable decisions to DECISIONS.md"
+                )
+
+        legacy_ai_paths = (
+            ".cursorrules",
+            ".cursor/rules",
+            ".github/copilot-instructions.md",
+            ".windsurfrules",
+            ".clinerules",
         )
+        for rel_ai in legacy_ai_paths:
+            p_ai = root / rel_ai
+            if p_ai.exists():
+                label = f"{rel_ai}/" if p_ai.is_dir() else rel_ai
+                triage.append(
+                    f"consolidate legacy AI instructions {label} into AGENTS.md (<= {max_lines}L) or {skills_dir}/ and delete duplicate"
+                )
+
+        bare_skills = root / "skills"
+        if skills_dir != "skills" and bare_skills.is_dir() and not bare_skills.is_symlink():
+            found = list(bare_skills.glob("*/SKILL.md"))
+            if found:
+                triage.append(f"move {len(found)} skill(s) from bare skills/ -> {skills_dir}/ for AGY/Codex discovery")
+
+        if chosen_tier >= 2 and (not has_banner or not has_badges):
+            missing_parts = [
+                p
+                for p, ok in (
+                    ("hero banner (1280x320, width=820)", has_banner),
+                    ("linked badge strip (>=2)", has_badges),
+                )
+                if not ok
+            ]
+            triage.append(
+                f"add README {' + '.join(missing_parts)} and enable require_readme_banner/require_readme_badges in .agents/contract.toml"
+            )
+
+        if existing["gates"].get("check_module_headers", True):
+            mod_st, mod_det = check_module_doc_headers(root)
+            if mod_st == "fail":
+                triage.append(mod_det)
+
     t3_icon = check_t3_project_icon(root)
     if t3_icon is not None and t3_icon[0] == "fail":
         triage.append(t3_icon[1])
+
+    next_steps: list[str] = []
+    if triage:
+        next_steps.append(
+            f"Resolve {len(triage)} triage item(s) using ~/.agents/skills/repo-knowledge-stack/SKILL.md"
+        )
+    next_steps.append(f"Verify with: ~/.agents/bin/aos doctor {root} --run-invariants")
 
     return {
         "ok": True,
@@ -587,8 +762,9 @@ def adopt_repo(
         "tier": chosen_tier,
         "visibility": chosen_vis,
         "gates_dir": chosen_gdir,
-        "ecosystems": detect_ecosystems(root),
+        "ecosystems": ecosystems,
         "dry_run": dry_run,
         "changes": changes,
         "triage": triage,
+        "next_steps": next_steps,
     }

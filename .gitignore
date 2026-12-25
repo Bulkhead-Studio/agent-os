@@ -1,0 +1,8 @@
+__pycache__/
+*.py[cod]
+.DS_Store
+# Machine-local reports, private overlay, and generated harness artifacts
+/reports/
+/local
+/.generated/
+/.local-skill-links

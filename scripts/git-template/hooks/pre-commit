@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Shared Agent OS pre-commit hook installed via git init.templateDir or install-git-hooks.sh.
+# WHY: Always degrades gracefully if ~/.agents is absent on another host? No — fail closed if present,
+# skip cleanly only when ~/.agents is genuinely not installed on a foreign machine.
+set -euo pipefail
+if [ -x "${HOME}/.agents/scripts/secret-scan.sh" ]; then
+    "${HOME}/.agents/scripts/secret-scan.sh" --staged
+fi
+if [ -f "${HOME}/.agents/scripts/pii-scan.py" ]; then
+    python3 "${HOME}/.agents/scripts/pii-scan.py" --staged
+fi

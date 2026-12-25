@@ -1,0 +1,22 @@
+{
+  "extra_currencies": [
+    "CHF",
+    "JPY"
+  ],
+  "extra_holding_terms": [
+    "retirement fund",
+    "trust account"
+  ],
+  "extra_policy_terms": [
+    "target allocation"
+  ],
+  "extra_scope_patterns": [
+    "^private-notes/"
+  ],
+  "extra_patterns": [
+    {
+      "kind": "custom_id",
+      "regex": "\\bCUST-\\d{6}\\b"
+    }
+  ]
+}

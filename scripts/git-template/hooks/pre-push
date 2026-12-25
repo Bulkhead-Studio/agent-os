@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Shared Agent OS pre-push hook installed via git init.templateDir or install-git-hooks.sh.
+set -euo pipefail
+if [ -x "${HOME}/.agents/scripts/pre-push.sh" ]; then
+    exec "${HOME}/.agents/scripts/pre-push.sh" "$@"
+fi

@@ -1,0 +1,19 @@
+{
+  "blocked_gh_orgs": [
+    "example-work-org"
+  ],
+  "blocked_path_patterns": [
+    "/private-ledger.yaml"
+  ],
+  "container_heavy_scripts": [
+    "project-sim.sh",
+    "project-cargo.sh"
+  ],
+  "local_heavy_scripts": [
+    "custom-release-build.sh"
+  ],
+  "offload_hosts": [
+    "worker-linux",
+    "homelab-hub"
+  ]
+}

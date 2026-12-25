@@ -1,0 +1,17 @@
+{
+  "description": "Shared deterministic PreToolUse safety guards (~/.agents/hooks)",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ~/.agents/hooks/guard-command.py --driver codex",
+            "statusMessage": "Checking command safety and disk headroom"
+          }
+        ]
+      }
+    ]
+  }
+}

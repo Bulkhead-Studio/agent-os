@@ -188,15 +188,15 @@ for old_name in sorted(prev_managed - active_set):
         print(f"sync.sh: removing dead local skill link {old_link}", file=sys.stderr)
         old_link.unlink()
 
-# Create/refresh symlinks for active local skills
+# Create/refresh symlinks for active local skills (relative so moving/linking ~/.agents never breaks Codex discovery)
 for name in active_local:
-    src = local_skills_dir / name
+    rel_target = f"../local/skills/{name}"
     dst = skills_dir / name
     if dst.is_symlink():
-        if os.readlink(dst) == str(src):
+        if os.readlink(dst) == rel_target:
             continue
         dst.unlink()
-    os.symlink(str(src), str(dst))
+    os.symlink(rel_target, str(dst))
 
 # Keep track of any preserved unplugged local links too
 kept_local = sorted(

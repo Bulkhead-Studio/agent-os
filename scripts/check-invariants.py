@@ -1354,23 +1354,36 @@ def selftest_skill_budget(root: Path) -> tuple[str, str]:
     return "pass", "skill-budget verified (valid + overlong desc + token cap + duplicate name + YAML colon)"
 
 
+def _copy_isolated_agents(root: Path, dest: Path) -> None:
+    """Copy a pure tracked working tree of root into dest without local/ overlay or skill symlinks."""
+    root_resolved = root.resolve()
+    skills_resolved = (root_resolved / "skills").resolve()
+    root_skip = {".git", "__pycache__", "reports", "local", ".generated", ".local-skill-links"}
+
+    def _ignore(dirpath: str, names: list[str]) -> set[str]:
+        dp = Path(dirpath).resolve()
+        ignored = {n for n in names if n == "__pycache__"}
+        if dp == root_resolved:
+            ignored.update(n for n in names if n in root_skip)
+        elif dp == skills_resolved:
+            ignored.update(n for n in names if (dp / n).is_symlink())
+        return ignored
+
+    shutil.copytree(root, dest, symlinks=True, ignore=_ignore)
+    run_cmd(["git", "init", "-q", str(dest)])
+    run_cmd(["git", "-C", str(dest), "config", "user.email", "t@example.com"])
+    run_cmd(["git", "-C", str(dest), "config", "user.name", "T"])
+    run_cmd(["git", "-C", str(dest), "add", "-A"])
+    run_cmd(["git", "-C", str(dest), "commit", "-q", "--no-verify", "-m", "baseline"])
+
+
 def selftest_sync_isolated_home(root: Path) -> tuple[str, str]:
     errors: list[str] = []
     # 0. Fresh host with no ~/.codex, ~/.gemini, ~/.claude: sync --apply must pass without creating ~/.codex
     with tempfile.TemporaryDirectory() as fresh_td:
         fresh_h = Path(fresh_td).resolve()
         fresh_agents = fresh_h / ".agents"
-        shutil.copytree(
-            root,
-            fresh_agents,
-            symlinks=True,
-            ignore=shutil.ignore_patterns(".git", "__pycache__", "reports", "local", ".generated", ".local-skill-links"),
-        )
-        run_cmd(["git", "init", "-q", str(fresh_agents)])
-        run_cmd(["git", "-C", str(fresh_agents), "config", "user.email", "t@example.com"])
-        run_cmd(["git", "-C", str(fresh_agents), "config", "user.name", "T"])
-        run_cmd(["git", "-C", str(fresh_agents), "add", "-A"])
-        run_cmd(["git", "-C", str(fresh_agents), "commit", "-q", "--no-verify", "-m", "baseline"])
+        _copy_isolated_agents(root, fresh_agents)
         fresh_env = os.environ.copy()
         fresh_env["HOME"] = str(fresh_h)
         fresh_env["XDG_CONFIG_HOME"] = str(fresh_h / ".config")
@@ -1387,19 +1400,9 @@ def selftest_sync_isolated_home(root: Path) -> tuple[str, str]:
 
     with tempfile.TemporaryDirectory() as fake_home:
         fh = Path(fake_home).resolve()
-        # A Disposable checkout, commit baseline so git status can verify clean overlay exclusion
+        # A disposable checkout, commit baseline so git status can verify clean overlay exclusion
         home_agents = fh / ".agents"
-        shutil.copytree(
-            root,
-            home_agents,
-            symlinks=True,
-            ignore=shutil.ignore_patterns(".git", "__pycache__", "reports", "local", ".generated", ".local-skill-links"),
-        )
-        run_cmd(["git", "init", "-q", str(home_agents)])
-        run_cmd(["git", "-C", str(home_agents), "config", "user.email", "t@example.com"])
-        run_cmd(["git", "-C", str(home_agents), "config", "user.name", "T"])
-        run_cmd(["git", "-C", str(home_agents), "add", "-A"])
-        run_cmd(["git", "-C", str(home_agents), "commit", "-q", "--no-verify", "-m", "baseline"])
+        _copy_isolated_agents(root, home_agents)
         for hook in ("pre-commit", "pre-push"):
             (home_agents / ".git/hooks" / hook).unlink(missing_ok=True)
         sync = str(home_agents / "sync.sh")
@@ -1616,6 +1619,15 @@ def selftest_sync_isolated_home(root: Path) -> tuple[str, str]:
                 ):
                     if not target_link.is_symlink() or target_link.resolve() != (local_dir / "skills/priv-ops").resolve():
                         errors.append(f"local/ overlay did not link local skill at {target_link}")
+                if os.readlink(home_agents / "skills/priv-ops") != "../local/skills/priv-ops":
+                    errors.append(f"Codex local skill link should be relative, got {os.readlink(home_agents / 'skills/priv-ops')}")
+                # Regression: t3-project-icon selftest must never mutate caller's live skills/ symlinks
+                r_t3_iso = run_cmd(
+                    [sys.executable, str(home_agents / "scripts/check-invariants.py"), "--root", str(home_agents), "--self-test", "--scope", "self-test:t3-project-icon"],
+                    env=env,
+                )
+                if r_t3_iso.returncode != 0 or os.readlink(home_agents / "skills/priv-ops") != "../local/skills/priv-ops":
+                    errors.append("self-test:t3-project-icon failed or mutated live local skill symlinks")
                 git_st = run_cmd(["git", "-C", str(home_agents), "status", "--porcelain"], env=env).stdout.strip()
                 if git_st:
                     errors.append(f"local/ overlay dirtied git status: {git_st}")
@@ -1654,11 +1666,13 @@ def selftest_sync_isolated_home(root: Path) -> tuple[str, str]:
 
 
 def selftest_t3_project_icon(root: Path) -> tuple[str, str]:
-    aos = str(root / "bin/aos")
-    sync = str(root / "sync.sh")
     errors: list[str] = []
     with tempfile.TemporaryDirectory() as td:
-        fh = Path(td)
+        fh = Path(td).resolve()
+        home_agents = fh / ".agents"
+        _copy_isolated_agents(root, home_agents)
+        aos = str(home_agents / "bin/aos")
+        sync = str(home_agents / "sync.sh")
         env = os.environ.copy()
         env["HOME"] = str(fh)
         env["XDG_CONFIG_HOME"] = str(fh / ".config")
@@ -1666,10 +1680,10 @@ def selftest_t3_project_icon(root: Path) -> tuple[str, str]:
         env["XDG_STATE_HOME"] = str(fh / ".local/state")
         env.pop("AOS_T3_STATE_DB", None)
         env.pop("GIT_CONFIG_GLOBAL", None)
+        env.pop("CODEX_HOME", None)
         env["AGENT_OS_SKIP_SELF_TEST"] = "1"
 
-        # Bootstrap minimal fake HOME so sync.sh --check succeeds cleanly
-        (fh / ".agents").symlink_to(root)
+        # Bootstrap isolated fake HOME checkout so sync.sh --apply never mutates live root
         r_apply = run_cmd([sync, "--apply"], env=env)
         if r_apply.returncode != 0:
             return "fail", f"sync --apply failed in fake HOME: {(r_apply.stderr or r_apply.stdout).strip()}"

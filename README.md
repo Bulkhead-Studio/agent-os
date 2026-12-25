@@ -37,7 +37,7 @@ When `~/.agents/local/AGENTS.local.md` exists, `sync.sh --apply` generates `~/.a
 | **Antigravity (AGY)** | `~/.gemini/config/AGENTS.md` · `~/.gemini/GEMINI.md` | `~/.agents/AGENTS.md` (or `.generated/AGENTS.effective.md`) |
 | **Antigravity (AGY)** | `~/.gemini/config/skills/<name>` *(one-by-one)* | `~/.agents/skills/<name>` and `~/.agents/local/skills/<name>` |
 | **Antigravity (AGY)** | `~/.gemini/config/hooks.json` | `~/.agents/hooks/agy-hooks.json` |
-| **T3 Code AGY profiles** | `<profile>/GEMINI.md`, `config/{AGENTS.md,skills,hooks.json}` | Symlinked to `~/.gemini/*` (clean text-gen profiles skip hooks) |
+| **T3 Code AGY profiles** | `<profile>/GEMINI.md`, `config/{AGENTS.md,skills,hooks.json}` | Symlinked to `~/.gemini/*` (respects `config/skills.json`; clean text-gen profiles skip hooks) |
 | **Claude Code** | `~/.claude/CLAUDE.md` | `~/.agents/AGENTS.md` (or `.generated/AGENTS.effective.md`) |
 | **Claude Code** | `~/.claude/skills/<name>` *(one-by-one)* | `~/.agents/skills/<name>` and `~/.agents/local/skills/<name>` |
 | **Claude Code** | `~/.claude/settings.json` *(merged, non-destructive)* | Merged from `~/.agents/hooks/claude-settings.json` via `scripts/wire-claude.py` |

@@ -1417,6 +1417,13 @@ def selftest_sync_isolated_home(root: Path) -> tuple[str, str]:
         agy_root = fh / ".t3/userdata/providers/antigravity"
         (agy_root / "prof1/config").mkdir(parents=True)
 
+        # T3 Code >=0.1.17 profile using config/skills.json + a stale redundant config/skills symlink
+        prof_json = agy_root / "prof-skills-json"
+        (prof_json / "config").mkdir(parents=True)
+        valid_skills_json = json.dumps({"entries": [{"path": str(fh / ".gemini/config/skills")}]})
+        (prof_json / "config/skills.json").write_text(valid_skills_json + "\n", encoding="utf-8")
+        (prof_json / "config/skills").symlink_to(fh / ".gemini/config/skills")
+
         # Clean profile opted out via .no-hooks (even if a stale hooks.json symlink existed)
         clean_prof = agy_root / "prof-clean"
         (clean_prof / "config").mkdir(parents=True)
@@ -1520,6 +1527,31 @@ def selftest_sync_isolated_home(root: Path) -> tuple[str, str]:
                 errors.append("sync --apply left or linked hooks.json in .no-hooks profile")
             if (auto_prof / "config/hooks.json").exists() or (auto_prof / "config/hooks.json").is_symlink():
                 errors.append("sync --apply linked hooks.json in textGenerationModelSelection profile")
+            # Positive case B: legacy T3 profile without config/skills.json gets config/skills symlink
+            legacy_skills = agy_root / "prof1/config/skills"
+            if not legacy_skills.is_symlink() or legacy_skills.resolve() != (fh / ".gemini/config/skills").resolve():
+                errors.append("sync --apply did not link config/skills for legacy T3 AGY profile")
+            # Positive case A: T3 >=0.1.17 profile with config/skills.json drops redundant symlink & does not recreate it
+            if (prof_json / "config/skills").exists() or (prof_json / "config/skills").is_symlink():
+                errors.append("sync --apply did not remove redundant config/skills symlink alongside config/skills.json")
+            if run_cmd([sync, "--check", "--home-only"], env=env).returncode != 0:
+                errors.append("sync --check --home-only failed with valid T3 config/skills.json and legacy profile")
+            # Duplicate-drift negative control: redundant config/skills symlink alongside valid config/skills.json fails --check
+            (prof_json / "config/skills").symlink_to(fh / ".gemini/config/skills")
+            if run_cmd([sync, "--check", "--home-only"], env=env).returncode == 0:
+                errors.append("sync --check missed redundant config/skills symlink alongside config/skills.json")
+            if run_cmd([sync, "--apply", "--home-only"], env=env).returncode != 0 or (prof_json / "config/skills").is_symlink():
+                errors.append("sync --apply did not clean redundant config/skills symlink on re-apply")
+            # Negative case C: broken/unrelated/disabled config/skills.json without config/skills fails --check
+            for label, bad_json in (
+                ("malformed", "{not-json"),
+                ("unrelated", json.dumps({"entries": [{"path": str(fh / "other-skills")}]})),
+                ("disabled", json.dumps({"entries": [{"path": str(fh / ".gemini/config/skills"), "enabled": False}]})),
+            ):
+                (prof_json / "config/skills.json").write_text(bad_json, encoding="utf-8")
+                if run_cmd([sync, "--check", "--home-only"], env=env).returncode == 0:
+                    errors.append(f"sync --check accepted {label} T3 config/skills.json without config/skills")
+            (prof_json / "config/skills.json").write_text(valid_skills_json + "\n", encoding="utf-8")
             r_check = run_cmd([sync, "--check"], env=env)
             if r_check.returncode != 0:
                 errors.append(f"sync --check failed in fake HOME: {(r_check.stderr or r_check.stdout).strip()}")
@@ -1662,7 +1694,7 @@ def selftest_sync_isolated_home(root: Path) -> tuple[str, str]:
                     errors.append(f"symlinked local/ dirtied git status: {git_st_sym}")
     if errors:
         return "fail", "; ".join(errors)
-    return "pass", "sync.sh --apply/--check + backup + plain OSS & local/ overlay (dir+symlink) + clean T3 AGY profiles verified in isolated HOME"
+    return "pass", "sync.sh --apply/--check + backup + plain OSS & local/ overlay (dir+symlink) + T3 AGY skills.json/legacy/clean profiles verified in isolated HOME"
 
 
 def selftest_t3_project_icon(root: Path) -> tuple[str, str]:

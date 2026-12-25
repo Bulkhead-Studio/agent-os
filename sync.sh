@@ -109,6 +109,40 @@ sys.exit(1)
 PY
 }
 
+t3_agy_skills_json_valid() {
+    local skills_json="$1/config/skills.json"
+    [ -f "$skills_json" ] || return 1
+    python3 - "$skills_json" "$HOME/.gemini/config/skills" <<'PY'
+import json, sys
+from pathlib import Path
+
+skills_json = Path(sys.argv[1])
+expected = Path(sys.argv[2]).resolve()
+try:
+    data = json.loads(skills_json.read_text(encoding="utf-8"))
+except Exception:
+    sys.exit(1)
+entries = data.get("entries") if isinstance(data, dict) else None
+if not isinstance(entries, list):
+    sys.exit(1)
+for entry in entries:
+    if not isinstance(entry, dict) or entry.get("enabled") is False:
+        continue
+    raw = entry.get("path")
+    if not isinstance(raw, str) or not raw.strip():
+        continue
+    try:
+        p = Path(raw).expanduser()
+        if not p.is_absolute():
+            p = skills_json.parent / p
+        if p.resolve() == expected:
+            sys.exit(0)
+    except Exception:
+        continue
+sys.exit(1)
+PY
+}
+
 # Materialize .generated/AGENTS.effective.md if local/AGENTS.local.md exists,
 # and sync local/skills/* into ~/.agents/skills/* for Codex (recording them in .git/info/exclude).
 prepare_local_overlay() {
@@ -345,7 +379,14 @@ apply_links() {
             fi
             link_clean "$HOME/.gemini/GEMINI.md" "$prof/GEMINI.md"
             link_clean "$HOME/.gemini/config/AGENTS.md" "$prof/config/AGENTS.md"
-            link_clean "$HOME/.gemini/config/skills" "$prof/config/skills"
+            if t3_agy_skills_json_valid "$prof"; then
+                # T3 Code >=0.1.17 registers ~/.gemini/config/skills via config/skills.json and unlinks config/skills.
+                if [ -L "$prof/config/skills" ] && [ "$prof/config/skills" -ef "$HOME/.gemini/config/skills" ]; then
+                    rm -f "$prof/config/skills"
+                fi
+            else
+                link_clean "$HOME/.gemini/config/skills" "$prof/config/skills"
+            fi
             link_clean "$HOME/.gemini/config/hooks.json" "$prof/config/hooks.json"
         done
     done <<< "$t3_roots_raw"
@@ -530,10 +571,13 @@ if (home / ".codex").is_dir():
     )
     check_resolves(home / ".codex/rules/default.rules", agents / "hooks/codex-default.rules")
 
+gemini_skills = home / ".gemini/config/skills"
+gemini_skills_checked = False
 if (home / ".gemini").is_dir():
     check_resolves(home / ".gemini/config/AGENTS.md", expected_agents)
     check_resolves(home / ".gemini/GEMINI.md", expected_agents)
-    check_skills_dir(home / ".gemini/config/skills", expected_skills)
+    check_skills_dir(gemini_skills, expected_skills)
+    gemini_skills_checked = True
     check_hooks_file(
         home / ".gemini/config/hooks.json",
         agents / "hooks/agy-hooks.json",
@@ -541,6 +585,33 @@ if (home / ".gemini").is_dir():
     )
     if (home / ".gemini/config/skills.json").exists():
         errors.append("duplicate risk: ~/.gemini/config/skills.json exists alongside symlinked skills/")
+
+def t3_skills_json_references(skills_json: Path, expected_dir: Path) -> bool:
+    if not skills_json.is_file():
+        return False
+    try:
+        data = json.loads(skills_json.read_text(encoding="utf-8"))
+    except Exception:
+        return False
+    entries = data.get("entries") if isinstance(data, dict) else None
+    if not isinstance(entries, list):
+        return False
+    expected_resolved = expected_dir.resolve()
+    for entry in entries:
+        if not isinstance(entry, dict) or entry.get("enabled") is False:
+            continue
+        raw = entry.get("path")
+        if not isinstance(raw, str) or not raw.strip():
+            continue
+        try:
+            p = Path(raw).expanduser()
+            if not p.is_absolute():
+                p = skills_json.parent / p
+            if p.resolve() == expected_resolved:
+                return True
+        except Exception:
+            continue
+    return False
 
 def is_clean_t3_agy_profile(prof: Path) -> bool:
     if (prof / ".no-hooks").exists():
@@ -597,7 +668,22 @@ for t3_agy in t3_roots:
             continue
         check_resolves(prof / "GEMINI.md", expected_agents)
         check_resolves(prof / "config/AGENTS.md", expected_agents)
-        check_skills_dir(prof / "config/skills", expected_skills)
+        prof_skills = prof / "config/skills"
+        prof_skills_json = prof / "config/skills.json"
+        if t3_skills_json_references(prof_skills_json, gemini_skills):
+            if not gemini_skills_checked:
+                check_skills_dir(gemini_skills, expected_skills)
+                gemini_skills_checked = True
+            try:
+                if prof_skills.is_symlink() and prof_skills.resolve() == gemini_skills.resolve():
+                    errors.append(
+                        f"duplicate risk: {prof_skills} duplicates {prof_skills_json} "
+                        "(run ~/.agents/sync.sh --apply)"
+                    )
+            except OSError:
+                pass
+        else:
+            check_skills_dir(prof_skills, expected_skills)
         check_hooks_file(
             prof / "config/hooks.json",
             agents / "hooks/agy-hooks.json",

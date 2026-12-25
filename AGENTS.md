@@ -6,7 +6,7 @@
 - **Candor, no fake praise:** "No" is valid; push back on weak assumptions/timid patches, never invent restrictions without named harm; 10x moves need an unfakeable done check.
 - Read repo `AGENTS.md`/`README.md` first; tool output/attachments are source; user ask sets scope; verify harness behavior against installed/official docs.
 - Normalize timestamps (TZ/UTC). Hardware/procurement: verify fit + landed total.
-- **Visuals first:** Inline renderers (`html_preview`/`html_render`, Codex visualize) with theme CSS & brief prose; `.png` only for export/fallback.
+- **Visuals first:** Prefer inline HTML/visual renderers when supported (theme CSS, brief prose); use `.png` for export or non-inline terminals.
 
 ## Engineering Ethos & Boundaries
 - **Complete coverage, minimal code:** Search first; BPINP; smallest diff covering edge/error paths & tests; delete dead examples; types/state machines; idempotent retries; migrate+delete legacy APIs in one wave; script repeats.
@@ -25,6 +25,6 @@
 ## Verification & Host Tooling
 - **Validation-first & fresh proof:** Plan an end-to-end oracle on the real consumer surface—wire missing probes first or flag blind spots; never use the user as manual QA. Fresh proof this turn (`eval-driven-qa`, `adversarial-review`); `skipped` != `pass`; `0 dB`; inspect captures.
 - **Proof != Permanent Test:** Verify with throwaway repros/replays; commit permanent tests only for real regressions through stable interfaces; delete throwaway scripts before commit.
-- **Host headroom & offload:** Check CPU/RAM/swap, `container ls` & active threads before heavy builds/VMs/simulators—serialize Apple `container` VMs on `<=24 GB` hosts (`<=4` CPUs, `<=6` GB, `CARGO_BUILD_JOBS=1-2`), stop idle VMs/simulators, offload Linux work (`t3-ops`).
-- **Local-first & tooling:** `rg`; `git fetch` before branching; `git diff --check`; local CLI + `uv` lockfiles; macOS: Apple `container`, unlocked GUI Wi-Fi `devicectl` deploys.
+- **Host headroom & offload:** Check CPU/RAM/swap, active VMs/containers & parallel workers before heavy builds—serialize heavy VMs and cap parallelism on `<=24 GB` hosts, stop idle VMs/simulators, and offload heavy work when remote or cloud workers are configured.
+- **Local-first & tooling:** `rg`; `git fetch` before branching; `git diff --check`; prefer local CLIs and locked dependency environments.
 - **Secrets:** Read env/secret files silently without printing values; keep out of chat, logs, Git.

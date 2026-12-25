@@ -12,7 +12,7 @@
 
 ---
 
-**One set of rules, skills, safety guards, and repository gates for Codex, Antigravity (AGY/T3), and Claude Code.** Lives at `~/.agents`; personal overrides stay gitignored in `~/.agents/local/`.
+**One set of rules, skills, safety guards, and repository gates for Codex, Antigravity, Claude Code, and any coding agent.** Lives at `~/.agents`; personal overrides stay gitignored in `~/.agents/local/`.
 
 ## Paste into your coding agent (recommended)
 
@@ -82,8 +82,8 @@ When `~/.agents/local/AGENTS.local.md` exists, `sync.sh --apply` builds `.genera
 | Path | Role |
 |---|---|
 | [`AGENTS.md`](AGENTS.md) | Shared always-loaded global rules (`<= 4,096 B`) |
-| [`skills/`](skills/) | 15 core skills always indexed across harnesses (`<= 1,800` est. tokens) |
-| [`playbooks/`](playbooks/) | 7 on-demand playbooks loaded by path (zero always-loaded index cost) |
+| [`skills/`](skills/) | Core engineering skills always indexed across harnesses (`<= 1,800` est. tokens) |
+| [`playbooks/`](playbooks/) | On-demand domain & platform playbooks loaded by path (zero always-loaded index cost) |
 | [`hooks/`](hooks/) | Deterministic PreToolUse command/resource guard (`guard-command.py`) & Stop syntax hook |
 | [`sync.sh`](sync.sh) | Single installer (`--apply`) and verifier (`--check`, `--repo-only`, `--home-only`) |
 | [`bin/aos`](bin/aos) | Repo contract tools: `doctor`, `gates sync`, `new`, `adopt` |
@@ -98,6 +98,7 @@ When `~/.agents/local/AGENTS.local.md` exists, `sync.sh --apply` builds `.genera
 - [`playbooks/cli-design/SKILL.md`](playbooks/cli-design/SKILL.md) — human-first, agent-friendly CLI UX (`clig.dev` rubric)
 - [`playbooks/context-brief/SKILL.md`](playbooks/context-brief/SKILL.md) — read-only `/how`, `/teach`, `/why`, `/recall`, `/ketchup` catch-ups
 - [`playbooks/gemini-billing-recovery/SKILL.md`](playbooks/gemini-billing-recovery/SKILL.md) — recover Gemini API / AI Studio HTTP 402 & Cloud Prepay issues
+- [`playbooks/ios-native-craft/SKILL.md`](playbooks/ios-native-craft/SKILL.md) — native Swift/SwiftUI iOS & watchOS apps, Liquid Glass, Widgets, Watch, xcodegen
 - [`playbooks/rules-of-power/SKILL.md`](playbooks/rules-of-power/SKILL.md) — 48 Laws strategic lens for external/social/negotiation comms
 
 ## Private `local/` overlay & updates

@@ -30,7 +30,7 @@ Before touching code or messaging peers, lock the full fleet picture:
 
 ## 3. Continuous PC Resource Watchdog & Host Arbitration
 Run `python3 ~/.agents/skills/overnight-orchestration/watch-host.py [--ssh <worker-host>]` (drop `--ssh` if unlinked) on **every** heartbeat and before authorizing heavy local builds/VMs/renders:
-- **GREEN (`rc=0`):** Allow disjoint parallel work across hosts; serialize a `<=24 GB` macOS host's single Apple workload `container` VM slot (`<=4` CPUs, `<=6 GB` RAM, `CARGO_BUILD_JOBS=1–2`); offload Linux-compatible builds/tests/audits to linked worker hosts (per [T3 Ops](../t3-ops/SKILL.md)).
+- **GREEN (`rc=0`):** Allow disjoint parallel work across hosts; serialize a `<=24 GB` macOS host's single Apple workload `container` VM slot (`<=4` CPUs, `<=6 GB` RAM, `CARGO_BUILD_JOBS=1–2`); offload Linux-compatible builds/tests/audits to linked worker hosts (when remote or cloud workers are configured).
 - **YELLOW (`rc=1` — `swap >= 12 GiB`, `/ < 15 GiB`, `load/core >= 1.5`, workload `containers > 1`, pressure `>= 2`, or local probe degraded):** Immediately message active threads via `t3_thread_send` to cap concurrency (max 1 render/compile/headless browser), stop only verified idle agent-owned VMs/simulators (confirming owner/thread first), and route queued builds to linked Linux workers.
 - **RED (`rc=2` — `swap >= 20 GiB`, `/ < 10 GiB`, `load/core >= 3.0`, pressure `>= 4`, or confirmed runaway/high-pressure storm):** Match action to cause:
   - *Runaway chain / high-pressure worker storm:* Confirm PID, parent chain, cwd, and owning thread before killing **only** the verified runaway PIDs; re-check `watch-host.py`, notify the owning thread with the exact cause + guardrail to install, and log to `decision.tsv`.

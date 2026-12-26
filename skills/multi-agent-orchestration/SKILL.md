@@ -32,6 +32,8 @@ Before fanning out parallel writers or autonomous loops, verify all four trust g
 
 If a delegate exhausts its quota—or stays stuck in `starting` / zero progress for `>3 min`—immediately cancel the stalled child and use the current agent's native subagents (or another healthy worker) for the unfinished work. This is the default authorization to proceed without a provider-selection prompt, without waiting for a reset, and without blocking on the user. Respect explicit user restrictions. Record the failover and keep the same acceptance criteria.
 
+**1-strike quota circuit-breaker:** On weekly or multi-hour quota exhaustion (`rate_limit` / `usage_limit_reached`), stop active child tasks and recurring wakes targeting that exhausted provider immediately, never loop retries against the same exhausted provider, and prefer a different healthy provider when available (never pointing fallback back at the same exhausted provider).
+
 Assign retries, fix rounds and follow-ups to fresh subagents. Pass the prior report and branch only to implementation workers. Resume an implementer only when live state is costly to move.
 
 For every independent review, including retries, give each fresh subagent only the task, pinned revision, requirements and test commands. Start without inherited conversation (Codex `fork_turns="none"`). Withhold the author's conclusions and other verdicts. Use separate read-only snapshots, build directories and fixtures. Require each reviewer to run the checks and report evidence before comparing results. If isolation is limited, disclose the limitation.

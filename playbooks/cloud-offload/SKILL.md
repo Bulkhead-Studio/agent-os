@@ -51,9 +51,9 @@ Verify auth once locally before dispatching. Never pass raw tokens or secrets in
 ### Headless / Background-Safe Recipes (Non-TTY)
 - **Cloud multi-agent branch/PR review (Claude Code):**
   ```sh
-  claude ultrareview <pr-number-or-base-branch> --json --no-post --trust-workspace
+  claude ultrareview <pr-number-or-base-branch> --timeout 15 --json --no-post --trust-workspace
   ```
-  Put the PR number or base branch before `--trust-workspace` (takes no value); use only on trusted repos.
+  Put the PR number or base branch before `--trust-workspace` (takes no value); always pass a bounded `--timeout` (default is 45m) and use only on trusted repos.
 - **Codex Cloud headless task:**
   ```sh
   codex exec --cloud --env <ENV_ID> --effort high --json -o "$TMPDIR/codex-cloud-last.md" "<task>"
@@ -81,6 +81,7 @@ Do not dispatch these inside headless background shells:
 
 1. Confirm the repo is in your `~/.agents/local/guard.json` `cloud_offload` allowlist and the target subsystem is Linux/headless.
 2. Push a throwaway branch (`git push -u origin HEAD:wip/cloud-<slug>`) so the cloud sandbox sees exact commits without touching `main`.
-3. For agent-driven automation, launch a **headless** recipe (`codex exec --cloud` or `claude ultrareview`) as a background command and wait reactively (no shell `sleep` polling loops).
-4. Fetch the resulting branch, patch, or JSON findings; run final integration checks locally on the real consumer surface.
-5. Delete throwaway `wip/cloud-*` remote branches once merged or discarded.
+3. For agent-driven automation, launch a **headless** recipe (`codex exec --cloud` or `claude ultrareview`) as a background command with a bounded timeout and wait reactively (no shell `sleep` polling loops).
+4. **Quota fail-fast:** On `rate_limit`, `usage_limit_reached`, or credit-exhaustion errors, stop immediately with zero same-vendor retries—pivot to another healthy vendor or fall back locally instead of letting a cron/timer spin.
+5. Fetch the resulting branch, patch, or JSON findings; run final integration checks locally on the real consumer surface.
+6. Delete throwaway `wip/cloud-*` remote branches once merged or discarded.

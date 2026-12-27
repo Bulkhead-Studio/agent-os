@@ -9,7 +9,8 @@
 - **Visuals first:** Prefer inline HTML/visual renderers when supported (theme CSS, brief prose); use `.png` for export or non-inline terminals.
 
 ## Engineering Ethos & Boundaries
-- **Complete coverage, minimal code:** Search first; BPINP; smallest diff covering edge/error paths & tests; delete dead examples; types/state machines; idempotent retries; migrate+delete legacy APIs in one wave; script repeats.
+- **Complete coverage, minimal code:** Search first; BPINP; smallest diff covering edge/error paths & tests; types/state machines; idempotent retries; migrate+delete legacy APIs in one wave; script repeats.
+- **Zero dead code:** Delete unused imports/vars/files/deps & unjustified `#[allow(dead_code)]`; gate via `check-dead-code.sh`.
 - **Never repeat a correction:** On 2nd hit, enforce at highest layer (Architecture->Types/Lint->Test->Prose), prove violation fails, delete replaced prose (`never-repeat`).
 - **2-strike premise check:** If 2 fixes sharing a premise fail the same gate, stop patching; state & test the premise directly.
 - **Agentic-first, deterministic bounds:** Enforce permissions, principals, bounds & cancellation in code; log consequential choices (+ rejected) to root `DECISIONS.md` & link it.
@@ -25,6 +26,6 @@
 ## Verification & Host Tooling
 - **Validation-first & fresh proof:** Plan an end-to-end oracle on the real consumer surface—wire missing probes first or flag blind spots; never use the user as manual QA. Fresh proof this turn (`eval-driven-qa`, `adversarial-review`); `skipped` != `pass`; `0 dB`; inspect captures.
 - **Proof != Permanent Test:** Verify with throwaway repros/replays; commit permanent tests only for real regressions through stable interfaces; delete throwaway scripts before commit.
-- **Host headroom & offload:** Check CPU/RAM/swap, active VMs/containers & parallel workers before heavy builds—serialize heavy VMs and cap parallelism on `<=24 GB` hosts, stop idle VMs/simulators, and offload heavy work when remote or cloud workers are configured.
+- **Host headroom & offload:** Check CPU/RAM/swap, VMs/containers & parallel workers before heavy builds—serialize VMs & cap jobs on `<=24 GB` hosts, stop idle VMs/simulators, and offload to configured remote/cloud workers.
 - **Local-first & tooling:** `rg`; `git fetch` before branching; `git diff --check`; prefer local CLIs and locked dependency environments.
 - **Secrets:** Read env/secret files silently without printing values; keep out of chat, logs, Git.

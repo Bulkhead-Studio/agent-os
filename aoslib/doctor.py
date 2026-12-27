@@ -20,7 +20,6 @@ from pathlib import Path
 from typing import Any
 
 from aoslib.contract import (
-    CANONICAL_GATES,
     canonical_gate_path,
     canonical_gate_sha,
     detect_ecosystems,
@@ -128,6 +127,52 @@ def _check_private_gate(agent_os_root: Path, repo_root: Path) -> tuple[str, str]
     return "pass", f"clean ({payload.get('files_scanned', 0)} files)"
 
 
+def _check_dead_code_gate(agent_os_root: Path, repo_root: Path, contract: dict[str, Any]) -> tuple[str, str]:
+    script = canonical_gate_path(agent_os_root, "check-dead-code.sh")
+    dc_cfg = contract.get("dead_code", {})
+    enabled = bool(dc_cfg.get("enabled", False))
+    env = os.environ.copy()
+    env["DEAD_CODE_ENABLED"] = "1" if enabled else "0"
+    res = subprocess.run(
+        ["bash", str(script), "--root", str(repo_root), "--json"],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    try:
+        payload = json.loads(res.stdout)
+    except json.JSONDecodeError:
+        return "fail", f"check-dead-code invalid output: {(res.stderr or res.stdout).strip()[:200]}"
+    if res.returncode == 2:
+        errs = payload.get("errors", [])
+        return "fail", "; ".join(errs[:3]) or "check-dead-code contract/mode error"
+    if enabled:
+        if res.returncode != 0 or not payload.get("ok"):
+            errs = payload.get("errors", [])
+            summary = "; ".join(errs[:3])
+            if len(errs) > 3:
+                summary += f" (+{len(errs) - 3} more)"
+            return "fail", summary or "check-dead-code failed"
+        c = payload.get("counts", {})
+        return (
+            "pass",
+            f"clean ({c.get('scanned_py', 0)} py, {c.get('scanned_rs', 0)} rs, "
+            f"{c.get('scanned_ts', 0)} ts/js, {c.get('scanned_swift_targets', 0)} swift, "
+            f"{c.get('scanned_scripts', 0)} script(s))",
+        )
+    warns = payload.get("warnings", [])
+    if warns:
+        sample = "; ".join(warns[:3])
+        if len(warns) > 3:
+            sample += f" (+{len(warns) - 3} more)"
+        return (
+            "pass",
+            f"advisory (enable [dead_code] in .agents/contract.toml): {len(warns)} finding(s) — {sample}",
+        )
+    return "pass", "advisory (enable [dead_code] in .agents/contract.toml): 0 finding(s)"
+
+
 def _check_gate_sync(agent_os_root: Path, repo_root: Path, contract: dict[str, Any]) -> tuple[str, str]:
     if is_agent_os_repo(repo_root, agent_os_root):
         return "pass", "canonical gate source repo"
@@ -138,6 +183,8 @@ def _check_gate_sync(agent_os_root: Path, repo_root: Path, contract: dict[str, A
         wanted.append("check-docs.sh")
     if gates_cfg.get("sync_check_private", True):
         wanted.append("check-private.sh")
+    if gates_cfg.get("sync_check_dead_code", False):
+        wanted.append("check-dead-code.sh")
     if not wanted:
         return "pass", "vendored gate sync disabled in contract"
 
@@ -195,6 +242,9 @@ def audit_repo(
     st, det = _check_private_gate(agent_os_root, repo_root)
     record("check-private", st, det)
 
+    st, det = _check_dead_code_gate(agent_os_root, repo_root, contract)
+    record("check-dead-code", st, det)
+
     st, det = _check_gate_sync(agent_os_root, repo_root, contract)
     record("gate-sync", st, det)
 
@@ -212,8 +262,17 @@ def audit_repo(
 
     god_max = int(contract["gates"].get("god_file_max_lines", 0))
     if god_max > 0:
-        st, det = check_god_file_ratchet(repo_root, god_max, only_files=delta_files)
-        record("god-file-ratchet", st, det)
+        # WHY: check-docs.sh already ran the god-file diff ratchet when god_file_max_lines matches;
+        # surface that result directly to avoid duplicating git diff subprocesses.
+        if docs_payload and docs_payload.get("god_file_max_lines") == god_max:
+            gf_errs = [e for e in docs_payload.get("errors", []) if ": god-file diff ratchet (" in e]
+            if gf_errs:
+                record("god-file-ratchet", "fail", "; ".join(gf_errs[:5]))
+            else:
+                record("god-file-ratchet", "pass", f"god-file ratchet ok (max {god_max}L, via check-docs)")
+        else:
+            st, det = check_god_file_ratchet(repo_root, god_max, only_files=delta_files)
+            record("god-file-ratchet", st, det)
 
     # T3 Code project standard (active only when local T3 state exists and tracks this repo).
     t3_icon = check_t3_project_icon(repo_root)

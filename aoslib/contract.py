@@ -25,6 +25,7 @@ GATE_STAMP_PREFIX = "# aos-gate-sha: "
 CANONICAL_GATES: dict[str, str] = {
     "check-docs.sh": "skills/repo-knowledge-stack/scripts/check-docs.sh",
     "check-private.sh": "skills/repo-knowledge-stack/scripts/check-private.sh",
+    "check-dead-code.sh": "skills/repo-knowledge-stack/scripts/check-dead-code.sh",
 }
 
 TIER_DEFAULTS: dict[int, dict[str, Any]] = {
@@ -37,6 +38,7 @@ TIER_DEFAULTS: dict[int, dict[str, Any]] = {
         "nested_readme_max_lines": 60,
         "require_readme_banner": False,
         "require_readme_badges": False,
+        "dead_code_enabled": True,
     },
     2: {
         "agents_max_lines": 40,
@@ -47,6 +49,7 @@ TIER_DEFAULTS: dict[int, dict[str, Any]] = {
         "nested_readme_max_lines": 60,
         "require_readme_banner": True,
         "require_readme_badges": True,
+        "dead_code_enabled": True,
     },
     3: {
         "agents_max_lines": 40,
@@ -57,6 +60,7 @@ TIER_DEFAULTS: dict[int, dict[str, Any]] = {
         "nested_readme_max_lines": 60,
         "require_readme_banner": True,
         "require_readme_badges": True,
+        "dead_code_enabled": True,
     },
 }
 
@@ -215,6 +219,7 @@ def load_repo_contract(repo_root: Path, agent_os_root: Path) -> dict[str, Any]:
     docs_sec = raw.get("docs", {}) if isinstance(raw.get("docs"), dict) else {}
     skills_sec = raw.get("skills", {}) if isinstance(raw.get("skills"), dict) else {}
     gates_sec = raw.get("gates", {}) if isinstance(raw.get("gates"), dict) else {}
+    dead_code_sec = raw.get("dead_code", {}) if isinstance(raw.get("dead_code"), dict) else {}
 
     tier = int(repo_sec.get("tier", 1 if is_agent_os_repo(repo_root, agent_os_root) else 2))
     tier_def = TIER_DEFAULTS.get(tier, TIER_DEFAULTS[2])
@@ -226,6 +231,10 @@ def load_repo_contract(repo_root: Path, agent_os_root: Path) -> dict[str, Any]:
     default_skills_dir = "skills" if agent_os_self else ".agents/skills"
     default_req_docs = list(tier_def["required_root_docs"])
     default_sync_gates = (not agent_os_self) and (not is_fork)
+    # INVARIANT: Default dead_code.enabled to False when omitted from existing legacy contracts
+    # so untouched repos get advisory visibility without sudden CI breakage; `aos new` stamps True.
+    dead_code_enabled = bool(dead_code_sec.get("enabled", False))
+    default_sync_dead_code = default_sync_gates and dead_code_enabled
     if is_fork and not gates_sec.get("dir") and not (
         (repo_root / "scripts" / "check-invariants.py").is_file()
         or (repo_root / "tools" / "check-invariants.py").is_file()
@@ -276,11 +285,20 @@ def load_repo_contract(repo_root: Path, agent_os_root: Path) -> dict[str, Any]:
             "dir": gates_dir,
             "sync_check_docs": bool(gates_sec.get("sync_check_docs", default_sync_gates)),
             "sync_check_private": bool(gates_sec.get("sync_check_private", default_sync_gates)),
+            "sync_check_dead_code": bool(gates_sec.get("sync_check_dead_code", default_sync_dead_code)),
             "invariants_cmd": str(gates_sec.get("invariants_cmd", "")),
             "check_module_headers": bool(gates_sec.get("check_module_headers", True)),
             "god_file_max_lines": int(gates_sec.get("god_file_max_lines", 0)),
             "spdx_license": str(gates_sec.get("spdx_license", "MIT")),
             "spdx_copyright": list(gates_sec.get("spdx_copyright", [])),
+        },
+        "dead_code": {
+            "enabled": dead_code_enabled,
+            "allow_paths": list(dead_code_sec.get("allow_paths", [])),
+            "allow_unused_deps": list(dead_code_sec.get("allow_unused_deps", [])),
+            "allow_test_only": list(dead_code_sec.get("allow_test_only", [])),
+            "require_ts_unused_flags": bool(dead_code_sec.get("require_ts_unused_flags", True)),
+            "check_scripts": bool(dead_code_sec.get("check_scripts", True)),
         },
     }
     return contract
@@ -311,6 +329,13 @@ def render_contract_toml(
     invariants_cmd: str = "",
     sync_check_docs: bool = True,
     sync_check_private: bool = True,
+    sync_check_dead_code: bool | None = None,
+    dead_code_enabled: bool | None = None,
+    dead_code_allow_paths: list[str] | None = None,
+    dead_code_allow_unused_deps: list[str] | None = None,
+    dead_code_allow_test_only: list[str] | None = None,
+    dead_code_require_ts_unused_flags: bool = True,
+    dead_code_check_scripts: bool = True,
     allow_nested_readme_paths: list[str] | None = None,
 ) -> str:
     tdef = TIER_DEFAULTS.get(tier, TIER_DEFAULTS[2])
@@ -320,9 +345,11 @@ def render_contract_toml(
     req_docs = required_root_docs if required_root_docs is not None else list(tdef["required_root_docs"])
     req_banner = require_readme_banner if require_readme_banner is not None else bool(tdef["require_readme_banner"])
     req_badges = require_readme_badges if require_readme_badges is not None else bool(tdef["require_readme_badges"])
+    dc_enabled = dead_code_enabled if dead_code_enabled is not None else bool(tdef["dead_code_enabled"])
+    sync_dc = sync_check_dead_code if sync_check_dead_code is not None else dc_enabled
 
     lines = [
-        "# Repository Agent OS contract (read by check-docs.sh and `aos doctor`).",
+        "# Repository Agent OS contract (read by check-docs.sh, check-dead-code.sh, and `aos doctor`).",
         "# Precedence: CLI flags > env vars > .agents/contract.toml > defaults.",
         "",
         "[repo]",
@@ -357,10 +384,26 @@ def render_contract_toml(
         f"dir = {_toml_str(gates_dir)}",
         f"sync_check_docs = {'true' if sync_check_docs else 'false'}",
         f"sync_check_private = {'true' if sync_check_private else 'false'}",
+        f"sync_check_dead_code = {'true' if sync_dc else 'false'}",
     ])
     if god_max > 0:
         lines.append(f"god_file_max_lines = {god_max}")
     if invariants_cmd:
         lines.append(f"invariants_cmd = {_toml_str(invariants_cmd)}")
+    lines.extend([
+        "",
+        "[dead_code]",
+        f"enabled = {'true' if dc_enabled else 'false'}",
+    ])
+    if dead_code_allow_paths:
+        lines.append(f"allow_paths = {_toml_list(dead_code_allow_paths)}")
+    if dead_code_allow_unused_deps:
+        lines.append(f"allow_unused_deps = {_toml_list(dead_code_allow_unused_deps)}")
+    if dead_code_allow_test_only:
+        lines.append(f"allow_test_only = {_toml_list(dead_code_allow_test_only)}")
+    if not dead_code_require_ts_unused_flags:
+        lines.append("require_ts_unused_flags = false")
+    if not dead_code_check_scripts:
+        lines.append("check_scripts = false")
     lines.append("")
     return "\n".join(lines)

@@ -26,4 +26,8 @@ check_bare_skills_dir = false
 dir = "scripts"
 sync_check_docs = false
 sync_check_private = false
+sync_check_dead_code = false
 god_file_max_lines = 2000
+
+[dead_code]
+enabled = true

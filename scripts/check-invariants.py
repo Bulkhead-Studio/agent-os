@@ -159,6 +159,15 @@ def check_private(root: Path) -> tuple[str, str]:
     return "pass", res.stdout.strip()
 
 
+def check_dead_code(root: Path) -> tuple[str, str]:
+    res = run_cmd(
+        [str(root / "skills/repo-knowledge-stack/scripts/check-dead-code.sh"), "--root", str(root)]
+    )
+    if res.returncode != 0:
+        return "fail", (res.stdout + "\n" + res.stderr).strip()
+    return "pass", res.stdout.strip()
+
+
 def check_pii(root: Path) -> tuple[str, str]:
     res = run_cmd([sys.executable, str(root / "scripts/pii-scan.py")], cwd=root)
     if res.returncode != 0:
@@ -799,9 +808,73 @@ def selftest_stop_verify(root: Path) -> tuple[str, str]:
             if json.loads(r_sw.stdout).get("decision") != "continue":
                 errors.append(f"broken .swift not caught: {r_sw.stdout.strip()}")
             (p / "bad.swift").unlink()
+        # 8. Dead-code guard: unused Python import -> continue; noqa / __init__.py / __all__ / TYPE_CHECKING -> {}
+        (p / "unused_imp.py").write_text("import json\nX = 1\n", encoding="utf-8")
+        r_py_dc = run_cmd(
+            [sys.executable, hook],
+            stdin=json.dumps({"terminationReason": "NO_TOOL_CALL", "cwd": str(p)}),
+        )
+        if json.loads(r_py_dc.stdout).get("decision") != "continue" or "unused Python import 'json'" not in r_py_dc.stdout:
+            errors.append(f"unused .py import not caught: {r_py_dc.stdout.strip()}")
+        (p / "unused_imp.py").write_text(
+            "from __future__ import annotations\n"
+            "import json  # noqa: F401\n"
+            "from typing import TYPE_CHECKING\n"
+            "if TYPE_CHECKING:\n"
+            "    import pathlib\n"
+            "import os as exported_os\n"
+            "__all__ = ['exported_os']\n"
+            "def f(x: 'pathlib.Path') -> str:\n"
+            "    return str(x)\n",
+            encoding="utf-8",
+        )
+        (p / "__init__.py").write_text("from .unused_imp import f\n", encoding="utf-8")
+        r_py_ok = run_cmd(
+            [sys.executable, hook],
+            stdin=json.dumps({"terminationReason": "NO_TOOL_CALL", "cwd": str(p)}),
+        )
+        if json.loads(r_py_ok.stdout) != {}:
+            errors.append(f"stop-verify false-flagged valid .py imports: {r_py_ok.stdout.strip()}")
+        (p / "unused_imp.py").unlink()
+        (p / "__init__.py").unlink()
+        # 9. Dead-code guard: Rust blanket #![allow(dead_code)] & unjustified #[allow(dead_code)] -> continue; WHY / cfg(test) / tests/ -> {}
+        (p / "src").mkdir()
+        (p / "src/lib.rs").write_text("#![allow(dead_code)]\nfn a() {}\n", encoding="utf-8")
+        r_rs_blanket = run_cmd(
+            [sys.executable, hook],
+            stdin=json.dumps({"terminationReason": "NO_TOOL_CALL", "cwd": str(p)}),
+        )
+        if json.loads(r_rs_blanket.stdout).get("decision") != "continue":
+            errors.append(f"rust blanket #![allow(dead_code)] not caught: {r_rs_blanket.stdout.strip()}")
+        (p / "src/lib.rs").write_text("#[allow(dead_code)]\nfn a() {}\n", encoding="utf-8")
+        r_rs_item = run_cmd(
+            [sys.executable, hook],
+            stdin=json.dumps({"terminationReason": "NO_TOOL_CALL", "cwd": str(p)}),
+        )
+        if json.loads(r_rs_item.stdout).get("decision") != "continue":
+            errors.append(f"rust unjustified #[allow(dead_code)] not caught: {r_rs_item.stdout.strip()}")
+        (p / "src/lib.rs").write_text(
+            "// WHY: FFI callback retained for C ABI\n"
+            "#[allow(dead_code)]\n"
+            "fn a() {}\n"
+            "#[cfg(test)]\n"
+            "mod tests {\n"
+            "    #[allow(dead_code)]\n"
+            "    fn helper() {}\n"
+            "}\n",
+            encoding="utf-8",
+        )
+        (p / "tests").mkdir()
+        (p / "tests/it.rs").write_text("#[allow(dead_code)]\nfn t() {}\n", encoding="utf-8")
+        r_rs_ok = run_cmd(
+            [sys.executable, hook],
+            stdin=json.dumps({"terminationReason": "NO_TOOL_CALL", "cwd": str(p)}),
+        )
+        if json.loads(r_rs_ok.stdout) != {}:
+            errors.append(f"stop-verify false-flagged justified/test Rust allow: {r_rs_ok.stdout.strip()}")
     if errors:
         return "fail", "; ".join(errors)
-    return "pass", "stop-verify verified (clean, anti-loop, bad .py/.sh/.json/.toml/.swift)"
+    return "pass", "stop-verify verified (clean, anti-loop, bad .py/.sh/.json/.toml/.swift, dead-code .py/.rs guards)"
 
 
 def selftest_secret_scan(root: Path) -> tuple[str, str]:
@@ -1016,6 +1089,24 @@ def selftest_check_private(root: Path) -> tuple[str, str]:
     return "pass", "check-private --self-test --json verified (clean + 5 leaks + invalid regex)"
 
 
+def selftest_check_dead_code(root: Path) -> tuple[str, str]:
+    script = str(root / "skills/repo-knowledge-stack/scripts/check-dead-code.sh")
+    env = os.environ.copy()
+    env["REPO_ROOT"] = "/nonexistent-self-test-root"
+    res = run_cmd([script, "--self-test", "--json"], env=env)
+    if res.returncode != 0:
+        detail = (res.stderr or res.stdout).strip()
+        return "fail", f"check-dead-code --self-test --json failed (rc={res.returncode}): {detail}"
+    try:
+        payload = json.loads(res.stdout)
+    except json.JSONDecodeError as exc:
+        return "fail", f"check-dead-code --self-test --json emitted invalid JSON: {exc}"
+    required_keys = {"ok", "enabled", "mode", "errors", "warnings", "counts"}
+    if payload.get("ok") is not True or not required_keys.issubset(payload.keys()):
+        return "fail", f"check-dead-code --self-test --json unexpected payload: {res.stdout.strip()}"
+    return "pass", f"check-dead-code --self-test --json verified ({payload.get('controls', 0)} controls)"
+
+
 def selftest_scope(root: Path) -> tuple[str, str]:
     script = str(root / "scripts/check-invariants.py")
     errors: list[str] = []
@@ -1161,6 +1252,7 @@ def main() -> int:
         ("hook-command-targets", check_hook_command_targets, f"python3 {root}/scripts/check-invariants.py --root {root}"),
         ("check-docs", check_docs, f"{root}/skills/repo-knowledge-stack/scripts/check-docs.sh --root {root}"),
         ("check-private", check_private, f"{root}/skills/repo-knowledge-stack/scripts/check-private.sh --root {root}"),
+        ("check-dead-code", check_dead_code, f"{root}/skills/repo-knowledge-stack/scripts/check-dead-code.sh --root {root}"),
         ("pii-scan", check_pii, f"python3 {root}/scripts/pii-scan.py"),
         ("secret-scan", check_secrets, f"{root}/scripts/secret-scan.sh --root {root}"),
         ("read-footer-guard", check_read_footers, f"{root}/scripts/pre-push.sh"),
@@ -1179,6 +1271,7 @@ def main() -> int:
             ("self-test:pre-push", selftest_pre_push, f"python3 {root}/scripts/check-invariants.py --root {root} --self-test"),
             ("self-test:check-docs", selftest_check_docs, f"python3 {root}/scripts/check-invariants.py --root {root} --self-test"),
             ("self-test:check-private", selftest_check_private, f"python3 {root}/scripts/check-invariants.py --root {root} --self-test"),
+            ("self-test:check-dead-code", selftest_check_dead_code, f"python3 {root}/scripts/check-invariants.py --root {root} --self-test --scope self-test:check-dead-code"),
             ("self-test:skill-budget", selftest_skill_budget, f"python3 {root}/scripts/check-invariants.py --root {root} --self-test"),
             ("self-test:scope", selftest_scope, f"python3 {root}/scripts/check-invariants.py --root {root} --self-test"),
             ("self-test:repo-cli", selftest_aos_cli, f"python3 {root}/scripts/check-invariants.py --root {root} --self-test"),

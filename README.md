@@ -50,7 +50,7 @@ Requires `git` and Python 3.11+. Move any existing `~/.agents` aside first. In C
 | Project memory | `<repo>/DECISIONS.md` · `.agents/contract.toml` | Append-only why + rejected (`<= 20 KB`) and repo gate contract |
 | Project skills | `<repo>/.agents/skills/<name>/SKILL.md` | Repeatable project ops + `references/` raw facts (never bare root `skills/`) |
 | Code & nav | 3–8L module doc-headers · nested `README.md` | Code-as-Truth (`INVARIANT:`/`WHY:` tags) + thin component nav (`<= 60L`) |
-| Project gates | `<repo>/scripts/check-invariants.py` | Repo invariants (`--json`, `--scope`, `--self-test`) + stamped `check-docs.sh` / `check-private.sh` |
+| Project gates | `<repo>/scripts/check-invariants.py` | Repo invariants (`--json`, `--scope`, `--self-test`) + stamped `check-docs.sh` / `check-private.sh` / `check-dead-code.sh` |
 
 ## Start or convert a project (`aos`)
 
@@ -58,7 +58,7 @@ Requires `git` and Python 3.11+. Move any existing `~/.agents` aside first. In C
 ~/.agents/bin/aos new ~/Code/my-app --tier 2 --visibility private   # Day-0 repo green on commit #1
 ~/.agents/bin/aos adopt ~/Code/legacy-repo --tier 2 --json          # non-destructive scaffold + triage JSON
 ~/.agents/bin/aos doctor ~/Code/legacy-repo --run-invariants        # audit contract, hooks, probes & invariants
-~/.agents/bin/aos gates sync --all                                  # sync stamped check-docs.sh / check-private.sh
+~/.agents/bin/aos gates sync --all                                  # sync stamped check-docs.sh / check-private.sh / check-dead-code.sh
 ```
 
 - Resolve `adopt` triage items via [`skills/repo-knowledge-stack/SKILL.md`](skills/repo-knowledge-stack/SKILL.md) (5-bucket placement; no shadow `docs/`/`specs/`/`notes/` or root `TODO.md`).
@@ -84,7 +84,7 @@ When `~/.agents/local/AGENTS.local.md` exists, `sync.sh --apply` builds `.genera
 | [`AGENTS.md`](AGENTS.md) | Shared always-loaded global rules (`<= 4,096 B`) |
 | [`skills/`](skills/) | Core engineering skills always indexed across harnesses (`<= 1,800` est. tokens) |
 | [`playbooks/`](playbooks/) | On-demand domain & platform playbooks loaded by path (zero always-loaded index cost) |
-| [`hooks/`](hooks/) | Deterministic PreToolUse command/resource guard (`guard-command.py`) & Stop syntax hook |
+| [`hooks/`](hooks/) | Deterministic PreToolUse command/resource guard (`guard-command.py`) & Stop syntax + dead-code hook |
 | [`sync.sh`](sync.sh) | Single installer (`--apply`) and verifier (`--check`, `--repo-only`, `--home-only`) |
 | [`bin/aos`](bin/aos) | Repo contract tools: `doctor`, `gates sync`, `new`, `adopt` |
 | [`local.example/`](local.example/) | Templates for gitignored personal overlays (`AGENTS.local.md`, `guard.json`, `pii.json`, `skills/`) |

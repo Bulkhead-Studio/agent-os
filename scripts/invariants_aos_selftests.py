@@ -105,10 +105,37 @@ def selftest_aos_cli(root: Path) -> tuple[str, str]:
             errors.append("aos doctor missed capitalized Docs/ directory")
         (demo / "Docs").rmdir()
 
-        # 4b. Active DECISIONS.md size cap + God-file diff ratchet stamped on Tier 2
+        # 4b. Active DECISIONS.md size cap + God-file diff ratchet + dead-code gate stamped on Tier 2
         contract_txt = (demo / ".agents/contract.toml").read_text(encoding="utf-8")
         if "decisions_max_bytes = 20480" not in contract_txt or "god_file_max_lines = 2000" not in contract_txt:
             errors.append("aos new Tier 2 did not enable decisions_max_bytes=20480 and god_file_max_lines=2000")
+        if "[dead_code]" not in contract_txt or "sync_check_dead_code = true" not in contract_txt or not (demo / "scripts/check-dead-code.sh").is_file():
+            errors.append("aos new Tier 2 did not stamp [dead_code] + scripts/check-dead-code.sh")
+
+        # 4c. Dead-code gate enforces on aos new repo and surfaces advisory findings on legacy repos
+        (demo / "unused_probe.py").write_text("import json\nVALUE = 1\n", encoding="utf-8")
+        r_dc_bad = run_cmd([aos, "doctor", str(demo), "--json"])
+        if r_dc_bad.returncode == 0:
+            errors.append("aos doctor missed unused Python import when [dead_code].enabled = true")
+        else:
+            dc_chks = {c["id"]: c for c in json.loads(r_dc_bad.stdout)["repos"][0]["checks"]}
+            if dc_chks.get("check-dead-code", {}).get("status") != "fail":
+                errors.append(f"check-dead-code did not fail on unused import: {dc_chks.get('check-dead-code')}")
+        # Flip contract to legacy (omit [dead_code]) -> doctor stays green (rc=0) AND surfaces advisory visibly
+        legacy_contract_txt = contract_txt.split("\n[dead_code]", 1)[0].replace("sync_check_dead_code = true\n", "") + "\n"
+        (demo / ".agents/contract.toml").write_text(legacy_contract_txt, encoding="utf-8")
+        r_dc_adv = run_cmd([aos, "doctor", str(demo), "--json"])
+        r_dc_adv_cli = run_cmd([aos, "doctor", str(demo)])
+        if r_dc_adv.returncode != 0:
+            errors.append(f"legacy repo without [dead_code] failed aos doctor unexpectedly: {r_dc_adv.stdout[:240]}")
+        else:
+            adv_chk = {c["id"]: c for c in json.loads(r_dc_adv.stdout)["repos"][0]["checks"]}.get("check-dead-code", {})
+            if adv_chk.get("status") != "pass" or "advisory (enable [dead_code]" not in adv_chk.get("detail", "") or "unused_probe.py" not in adv_chk.get("detail", ""):
+                errors.append(f"legacy advisory dead-code visibility missing in JSON: {adv_chk}")
+            if "advisory (enable [dead_code]" not in r_dc_adv_cli.stdout or "unused_probe.py" not in r_dc_adv_cli.stdout:
+                errors.append(f"legacy advisory dead-code finding not surfaced in non-verbose CLI: {r_dc_adv_cli.stdout!r}")
+        (demo / ".agents/contract.toml").write_text(contract_txt, encoding="utf-8")
+        (demo / "unused_probe.py").unlink()
         orig_dec = (demo / "DECISIONS.md").read_text(encoding="utf-8")
         (demo / "DECISIONS.md").write_text(orig_dec + ("\n" + ("x" * 100)) * 220, encoding="utf-8")
         r_dec_bad = run_cmd([aos, "doctor", str(demo), "--json"])
@@ -287,7 +314,7 @@ def selftest_aos_adopt(root: Path) -> tuple[str, str]:
                 errors.append(f"aos adopt missed {label} (expected {needle!r})")
 
         next_blob = "\n".join(payload.get("next_steps", []))
-        if "repo-knowledge-stack/SKILL.md" not in next_blob or "--run-invariants" not in next_blob:
+        if "repo-knowledge-stack/SKILL.md" not in next_blob or "--run-invariants" not in next_blob or "[dead_code]" not in next_blob:
             errors.append(f"aos adopt missing actionable next_steps: {payload.get('next_steps')}")
 
         # 1b. Oversized existing AGENTS.md triggers trim triage without overwriting, and non-JSON CLI prints `next:`

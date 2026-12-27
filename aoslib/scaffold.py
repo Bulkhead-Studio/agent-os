@@ -22,7 +22,6 @@ from aoslib.contract import (
     CANONICAL_GATES,
     TIER_DEFAULTS,
     canonical_gate_path,
-    canonical_gate_sha,
     detect_ecosystems,
     detect_gates_dir,
     load_repo_contract,
@@ -145,8 +144,26 @@ def _probe_readme_visuals(agent_os_root: Path, repo_root: Path) -> tuple[bool, b
     return bool(payload.get("readme_banner", False)), int(payload.get("readme_badges", 0)) >= 2
 
 
-def render_starter_invariants_py(repo_name: str, gates_dir: str) -> str:
+def render_starter_invariants_py(repo_name: str, gates_dir: str, *, include_dead_code: bool = True) -> str:
     """Render a standalone, self-tested starter `check-invariants.py` with --json, --scope, --self-test."""
+    dead_code_fn = (
+        f'''
+
+def check_dead_code(root: Path) -> tuple[str, str]:
+    gate = root / "{gates_dir}" / "check-dead-code.sh"
+    if not gate.is_file():
+        return "fail", "missing {gates_dir}/check-dead-code.sh -> run `aos gates sync`"
+    r = run_cmd(["bash", str(gate), "--root", str(root)])
+    if r.returncode != 0:
+        return "fail", (r.stdout + "\\n" + r.stderr).strip()
+    return "pass", r.stdout.strip()
+'''
+        if include_dead_code
+        else ""
+    )
+    dead_code_suite_entry = '        ("check-dead-code", check_dead_code),\n' if include_dead_code else ""
+    selftest_gates = '("check-docs.sh", "check-private.sh", "check-dead-code.sh")' if include_dead_code else '("check-docs.sh", "check-private.sh")'
+    selftest_label = "docs, private, dead-code, syntax, makefile" if include_dead_code else "docs, private, syntax, makefile"
     return f'''#!/usr/bin/env python3
 """Executable repository invariants & negative-control self-tests for {repo_name}.
 
@@ -162,7 +179,6 @@ from __future__ import annotations
 import argparse
 import ast
 import json
-import os
 import re
 import subprocess
 import sys
@@ -236,7 +252,7 @@ def check_private(root: Path) -> tuple[str, str]:
     r = run_cmd(["bash", str(gate), "--root", str(root)])
     if r.returncode != 0:
         return "fail", (r.stdout + "\\n" + r.stderr).strip()
-    return "pass", r.stdout.strip()
+    return "pass", r.stdout.strip(){dead_code_fn}
 
 
 def check_makefile_fail_closed(root: Path) -> tuple[str, str]:
@@ -255,8 +271,8 @@ def check_makefile_fail_closed(root: Path) -> tuple[str, str]:
 
 def selftest_controls(root: Path) -> tuple[str, str]:
     errors: list[str] = []
-    # 1. Verify bundled check-docs & check-private negative controls
-    for name in ("check-docs.sh", "check-private.sh"):
+    # 1. Verify bundled canonical gate negative controls
+    for name in {selftest_gates}:
         gate = root / "{gates_dir}" / name
         if gate.is_file():
             r = run_cmd(["bash", str(gate), "--self-test"])
@@ -275,7 +291,7 @@ def selftest_controls(root: Path) -> tuple[str, str]:
             errors.append("check_makefile_fail_closed missed silent Skipping")
     if errors:
         return "fail", "; ".join(errors)
-    return "pass", "self-tests ok (docs, private, syntax, makefile negative controls)"
+    return "pass", "self-tests ok ({selftest_label} negative controls)"
 
 
 def main() -> int:
@@ -291,7 +307,7 @@ def main() -> int:
         ("script-syntax", check_script_syntax),
         ("check-docs", check_docs),
         ("check-private", check_private),
-        ("makefile-fail-closed", check_makefile_fail_closed),
+{dead_code_suite_entry}        ("makefile-fail-closed", check_makefile_fail_closed),
     ]
     if args.self_test:
         suite.append(("self-test:controls", selftest_controls))
@@ -338,15 +354,21 @@ def _render_starter_agents_md(
     gates_dir: str,
     *,
     ecosystems: list[str] | None = None,
+    include_dead_code: bool = True,
 ) -> str:
     eco_line = f"- Detected ecosystems: {', '.join(ecosystems)}.\n" if ecosystems else ""
+    gates_cmd = (
+        f"./{gates_dir}/check-docs.sh && ./{gates_dir}/check-private.sh && ./{gates_dir}/check-dead-code.sh"
+        if include_dead_code
+        else f"./{gates_dir}/check-docs.sh && ./{gates_dir}/check-private.sh"
+    )
     return (
         f"# {repo_name} (`AGENTS.md`)\n\n"
         f"Code, tests, module headers (`INVARIANT:`/`WHY:` tags), and `{gates_dir}/check-invariants.py` are the source of truth.\n\n"
         "## Commands\n\n"
         "```sh\n"
         f"./{gates_dir}/check-invariants.py && ./{gates_dir}/check-invariants.py --self-test\n"
-        f"./{gates_dir}/check-docs.sh && ./{gates_dir}/check-private.sh\n"
+        f"{gates_cmd}\n"
         "```\n\n"
         "## Rules Automated Checks Cannot Catch\n\n"
         f"{eco_line}"
@@ -422,6 +444,13 @@ def _render_starter_readme_md(
     )
 
 
+_GATE_SYNC_FLAGS: dict[str, str] = {
+    "check-docs.sh": "sync_check_docs",
+    "check-private.sh": "sync_check_private",
+    "check-dead-code.sh": "sync_check_dead_code",
+}
+
+
 def sync_gates_for_repo(
     agent_os_root: Path,
     repo_root: Path,
@@ -439,8 +468,8 @@ def sync_gates_for_repo(
     drifted = False
 
     for gname in CANONICAL_GATES:
-        flag = "sync_check_docs" if gname == "check-docs.sh" else "sync_check_private"
-        if not gates_cfg.get(flag, True):
+        flag = _GATE_SYNC_FLAGS.get(gname)
+        if not flag or not gates_cfg.get(flag, False):
             continue
         rendered, expected_sha = render_stamped_gate(
             agent_os_root,
@@ -528,9 +557,9 @@ def create_new_repo(
     created.append(".gitignore")
 
     sync_gates_for_repo(agent_os_root, target, dry_run=dry_run)
-    created.extend(["scripts/check-docs.sh", "scripts/check-private.sh"])
+    created.extend(["scripts/check-docs.sh", "scripts/check-private.sh", "scripts/check-dead-code.sh"])
 
-    inv_code = render_starter_invariants_py(name, "scripts")
+    inv_code = render_starter_invariants_py(name, "scripts", include_dead_code=True)
     _write_text(target / "scripts/check-invariants.py", inv_code, executable=True, dry_run=dry_run)
     created.append("scripts/check-invariants.py")
 
@@ -583,6 +612,7 @@ def adopt_repo(
     has_invariants_script = inv_path.is_file() or not existing["gates"].get("invariants_cmd")
 
     has_banner, has_badges = False, False
+    dead_code_enabled = bool(has_contract and existing["dead_code"]["enabled"])
     if not is_fork:
         readme_path = root / "README.md"
         if not readme_path.exists() and not readme_path.is_symlink():
@@ -613,7 +643,9 @@ def adopt_repo(
         if not agents_path.exists() and not agents_path.is_symlink():
             _write_text(
                 agents_path,
-                _render_starter_agents_md(root.name, chosen_gdir, ecosystems=ecosystems),
+                _render_starter_agents_md(
+                    root.name, chosen_gdir, ecosystems=ecosystems, include_dead_code=dead_code_enabled
+                ),
                 dry_run=dry_run,
             )
             changes.append("AGENTS.md (starter)")
@@ -673,6 +705,8 @@ def adopt_repo(
             decisions_max_bytes=dec_cap,
             require_readme_banner=has_banner if chosen_tier >= 2 else False,
             require_readme_badges=has_badges if chosen_tier >= 2 else False,
+            dead_code_enabled=False,
+            sync_check_dead_code=False,
         )
         _write_text(contract_path, toml_text, dry_run=dry_run)
         changes.append(".agents/contract.toml")
@@ -681,7 +715,7 @@ def adopt_repo(
             f"DECISIONS.md is {existing_dec_bytes}B (> 20480B) -> archive older entries to DECISIONS-ARCHIVE.md and set decisions_max_bytes = 20480"
         )
 
-    # 4. Sync canonical stamped check-docs.sh + check-private.sh
+    # 4. Sync canonical stamped gates
     sync_res = sync_gates_for_repo(agent_os_root, root, dry_run=dry_run, gates_dir=chosen_gdir)
     for act in sync_res["actions"]:
         if act["status"] != "up-to-date":
@@ -689,7 +723,12 @@ def adopt_repo(
 
     # 5. Scaffold starter check-invariants.py only if absent (skipped on live-synced forks)
     if not is_fork and not inv_path.is_file() and not existing["gates"].get("invariants_cmd"):
-        _write_text(inv_path, render_starter_invariants_py(root.name, chosen_gdir), executable=True, dry_run=dry_run)
+        _write_text(
+            inv_path,
+            render_starter_invariants_py(root.name, chosen_gdir, include_dead_code=dead_code_enabled),
+            executable=True,
+            dry_run=dry_run,
+        )
         changes.append(f"{chosen_gdir}/check-invariants.py (starter)")
 
     # 6. Non-destructive migration triage hints
@@ -753,6 +792,10 @@ def adopt_repo(
     if triage:
         next_steps.append(
             f"Resolve {len(triage)} triage item(s) using ~/.agents/skills/repo-knowledge-stack/SKILL.md"
+        )
+    if not dead_code_enabled:
+        next_steps.append(
+            f"Enable [dead_code] enabled = true in .agents/contract.toml and run `~/.agents/bin/aos gates sync {root}` to enforce dead-code checks"
         )
     next_steps.append(f"Verify with: ~/.agents/bin/aos doctor {root} --run-invariants")
 

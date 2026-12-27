@@ -15,7 +15,6 @@ import os
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any
 
 from aoslib import __version__
 from aoslib.doctor import audit_repo, discover_fleet_repos
@@ -61,8 +60,18 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
         mode_tag = " · fork" if rep.get("mode") == "fork" else ""
         print(f"[{badge}] {rep['name']} (T{rep['tier']}{mode_tag} · {eco} · {rep['gates_dir']}/ · {rep['duration_ms']}ms)")
         for chk in rep["checks"]:
-            if chk["status"] != "pass" or args.verbose:
-                tag = _c("32", "ok") if chk["status"] == "pass" else _c("31", "fail")
+            is_advisory = (
+                chk["status"] == "pass"
+                and chk["detail"].startswith("advisory")
+                and ": 0 finding(s)" not in chk["detail"]
+            )
+            if chk["status"] != "pass" or is_advisory or args.verbose:
+                if chk["status"] != "pass":
+                    tag = _c("31", "fail")
+                elif is_advisory:
+                    tag = _c("33", "warn")
+                else:
+                    tag = _c("32", "ok")
                 print(f"    {tag:4s} {chk['id']}: {chk['detail']}")
 
     if skipped:
@@ -202,7 +211,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_adopt.add_argument("--json", action="store_true", help="Emit JSON result to stdout")
     p_adopt.set_defaults(func=_cmd_adopt)
 
-    p_gates = sub.add_parser("gates", help="Manage standalone hash-stamped check-docs.sh & check-private.sh")
+    p_gates = sub.add_parser("gates", help="Manage standalone hash-stamped check-docs.sh, check-private.sh & check-dead-code.sh")
     gsub = p_gates.add_subparsers(dest="gates_action", required=True)
     p_gsync = gsub.add_parser("sync", help="Sync or verify stamped canonical gates across repos")
     p_gsync.add_argument("paths", nargs="*", help="Target repo path(s) (defaults to cwd unless --all)")

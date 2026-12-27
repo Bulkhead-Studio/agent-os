@@ -5,7 +5,7 @@ description: >-
   legacy docs to Code-as-Truth, and enforce 5-bucket Markdown placement,
   contracts, decisions/god-file ratchets, and zero-drift knowledge compilation.
   Trigger when adopting Agent OS, setting up or auditing AGENTS.md,
-  CLAUDE.md, DECISIONS.md, nested READMEs, forks, or doc/privacy gates.
+  CLAUDE.md, DECISIONS.md, nested READMEs, forks, or doc/privacy/dead-code gates.
 ---
 
 # Repo Knowledge Stack & Legacy Doc Migration
@@ -27,6 +27,7 @@ Duplicating volatile constants, counts, ports, or wire schemas in Markdown cause
 - **Tier 3 (Flagship / public OSS):** Add deterministic zero-drift knowledge compiler (`knowledge.json`, `llms.txt`, AST dep graph Mermaid/SVG) + commit-SHA-pinned read-only Docs MCP + grounding tests.
 - **Active `DECISIONS.md` Size Cap (`[docs] decisions_max_bytes = 20480`):** Opt-in byte cap on root `DECISIONS.md`; archive older superseded entries to `DECISIONS-ARCHIVE.md` when exceeded.
 - **God-File Diff Ratchet (`[gates] god_file_max_lines = 2000`):** Opt-in diff check (`check-docs.sh` + `aos doctor`) inspecting `git diff` (staged + unstaged, or `HEAD~1..HEAD` when clean); fails on net-positive additions (`added > deleted`) to tracked source files (`.rs`, `.swift`, `.py`, `.ts`, `.tsx`, `.js`, `.mjs`, `.go`, `.zig`) over `2,000` lines, directing extraction via [Codebase Deepen](../codebase-deepen/SKILL.md) while allowing net-negative refactors.
+- **Dead-Code Gate (`[dead_code] enabled = true` + `check-dead-code.sh`):** Zero-dep standalone gate (enabled on `aos new` and `agent-os`; advisory in `aos doctor` on legacy repos until opted in) catching broken tracked symlinks, dead artifacts (`*_raw.png`, `*.bak`, `*.orig`, `*.old`), Python AST unused imports/locals/private defs, Rust blanket/unjustified `allow(dead_code)` + orphan `.rs` + unused `[dependencies]`, TS `noUnusedLocals`/`noUnusedParameters` + orphan files, test-only zombie files, Swift `project.yml` unused frameworks, and unreferenced `scripts/`/`tools/`. Configure explicit exemptions (`allow_paths`, `allow_unused_deps`, `allow_test_only`) in `[dead_code]` and distribute via `aos gates sync`.
 
 ## Project Visual Identity: README Hero Banner, Badges & Icons
 - **Shared structural fingerprint:** Every Tier 2/3 `README.md` opens with a centered local hero banner (`1280 × 320`, 4:1 ratio, `rx="18"` card with a subtle `1px` edge stroke for both GitHub Dark & Light themes, embedded at `width="820"`), a centered badge strip, a crisp 1–2 sentence bold pitch, and a concise `## Start here` navigation table—zero bloated prose walls.
@@ -61,11 +62,12 @@ When adopting the Code-as-Truth standard on an existing repository with shadow `
 ```sh
 ~/.agents/bin/aos new ~/Code/my-app --tier 2 --visibility private   # Day-0 repo passing all gates on commit #1
 ~/.agents/bin/aos adopt ~/Code/legacy-repo --tier 2 --json          # wire contract, hooks, missing docs & triage
-~/.agents/bin/aos gates sync --all                                  # sync canonical check-docs.sh & check-private.sh
+~/.agents/bin/aos gates sync --all                                  # sync canonical check-docs.sh, check-private.sh & check-dead-code.sh
 ~/.agents/bin/aos doctor --all [--run-invariants] [--json]          # fleet-wide audit + Markdown inventory
 
 # Standalone inside any repo:
 ./scripts/check-docs.sh [--json] [--self-test]
 ./scripts/check-private.sh [--json] [--self-test]
+./scripts/check-dead-code.sh [--json] [--self-test]
 ./scripts/check-invariants.py [--json] [--scope <id>] [--self-test]
 ```

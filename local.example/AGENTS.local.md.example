@@ -4,8 +4,8 @@ Copy this file to `~/.agents/local/AGENTS.local.md` (gitignored) and run `~/.age
 `sync.sh` combines `AGENTS.md` + `local/AGENTS.local.md` into `.generated/AGENTS.effective.md` and links every installed harness to it.
 
 ## Host & Fleet Topology
-- **Primary workstation:** `<workstation-host>` (describe RAM/CPU budget and local-only toolchains such as Xcode or GPU workloads).
-- **Offload workers:** `<linux-worker>` (describe eligible build/test repos and resource caps).
+- **Primary workstation:** `<primary-host>` (OS, CPU/RAM budget, and default workloads such as Linux builds, containers, or parallel subagents).
+- **Platform build host(s):** `<macos-build-host>` for OS-bound toolchains (`xcodegen`, `xcodebuild`, `xcrun`, iOS Simulator, signed Wi-Fi `devicectl` deploys — route via T3 in an unlocked GUI session, never raw SSH; push a branch for `delegate_task` or use `t3_thread_handoff` to carry uncommitted edits). Also list any `<linux-worker>` for heavy builds and `<manual-only-hub>` hosts.
 
 ## Personal Context & Vaults
 - **Personal notes / docs root:** `$PERSONAL_DOCS_DIR` (keep paths and sync rules private here, never in tracked OSS repos).

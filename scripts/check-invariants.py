@@ -28,7 +28,7 @@ if _SCRIPTS_DIR not in sys.path:
 from invariants_aos_selftests import (
     selftest_aos_adopt,
     selftest_aos_cli,
-    selftest_cloud_offload,
+    selftest_platform_routing,
     selftest_swift_monorepo,
     selftest_sync_isolated_home,
     selftest_t3_project_icon,
@@ -1264,7 +1264,7 @@ def main() -> int:
         suite.extend([
             ("self-test:review-isolation", selftest_review_isolation, f"python3 {root}/scripts/check-invariants.py --self-test --scope self-test:review-isolation"),
             ("self-test:guard-command", selftest_guard_command, f"python3 {root}/scripts/check-invariants.py --root {root} --self-test"),
-            ("self-test:cloud-offload", selftest_cloud_offload, f"python3 {root}/scripts/check-invariants.py --root {root} --self-test --scope self-test:cloud-offload"),
+            ("self-test:platform-routing", selftest_platform_routing, f"python3 {root}/scripts/check-invariants.py --root {root} --self-test --scope self-test:platform-routing"),
             ("self-test:stop-verify", selftest_stop_verify, f"python3 {root}/scripts/check-invariants.py --root {root} --self-test"),
             ("self-test:secret-scan", selftest_secret_scan, f"python3 {root}/scripts/check-invariants.py --root {root} --self-test"),
             ("self-test:pii-scan", selftest_pii_scan, f"python3 {root}/scripts/check-invariants.py --root {root} --self-test"),

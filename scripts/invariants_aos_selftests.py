@@ -1074,205 +1074,91 @@ def selftest_t3_project_icon(root: Path) -> tuple[str, str]:
     return "pass", "t3-project-icon verified (dormant w/o T3, NULL/tracked/bad-favicon/emoji-over-native/shadowed fail, native favicon+iconless emoji pass)"
 
 
-def selftest_cloud_offload(root: Path) -> tuple[str, str]:
+def selftest_platform_routing(root: Path) -> tuple[str, str]:
+    import importlib.util
+
     guard = str(root / "hooks/guard-command.py")
+    spec = importlib.util.spec_from_file_location("guard_platform_selftest", guard)
+    assert spec and spec.loader
+    gm = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gm)
+
     errors: list[str] = []
+    cfg_mac: dict[str, Any] = {
+        "blocked_gh_orgs": [],
+        "container_heavy_scripts": [],
+        "local_heavy_scripts": [],
+        "offload_hosts": [],
+        "macos_build_host": "mac-build-box",
+        "macos_only_scripts": ["deploy-wifi.sh"],
+    }
+    cfg_empty: dict[str, Any] = {
+        "blocked_gh_orgs": [],
+        "container_heavy_scripts": [],
+        "local_heavy_scripts": [],
+        "offload_hosts": [],
+        "macos_build_host": "",
+        "macos_only_scripts": ["deploy-wifi.sh"],
+    }
+    linux_ok = {"platform": "linux", "cpu_count": 32, "load1": 1.0, "free_disk_gib": 200.0, "mem_total_gib": 64.0, "mem_avail_mib": 40000.0}
+    darwin_ok = {"platform": "darwin", "cpu_count": 10, "load1": 1.0, "free_disk_gib": 30.0, "mem_total_gib": 16.0, "swap_used_gib": 1.0, "vm_pressure_level": 1, "running_containers": []}
+
+    matrix = [
+        ("linux blocks xcodebuild", "xcodebuild -scheme App build", linux_ok, cfg_mac, "deny", "mac-build-box"),
+        ("linux blocks xcodegen", "xcodegen generate", linux_ok, cfg_mac, "deny", "mac-build-box"),
+        ("linux blocks xcrun", "xcrun devicectl list devices", linux_ok, cfg_mac, "deny", "mac-build-box"),
+        ("linux blocks nested bash -c", 'bash -c "xcodebuild test"', linux_ok, cfg_mac, "deny", "mac-build-box"),
+        ("linux blocks subshell", 'SDK=$(xcrun --sdk iphoneos --show-sdk-path)', linux_ok, cfg_mac, "deny", "mac-build-box"),
+        ("linux blocks macos_only_scripts direct", "./infra/drydock/deploy-wifi.sh apps/gram Gram", linux_ok, cfg_mac, "deny", "deploy-wifi.sh"),
+        ("linux blocks macos_only_scripts via bash", "bash infra/drydock/deploy-wifi.sh apps/gram Gram", linux_ok, cfg_mac, "deny", "deploy-wifi.sh"),
+        ("linux allows swift test", "swift test", linux_ok, cfg_mac, "allow", ""),
+        ("linux allows echo xcodebuild", 'echo "xcodebuild test"', linux_ok, cfg_mac, "allow", ""),
+        ("linux allows commit msg xcodebuild", 'git commit -m "fix xcodebuild deploy-wifi.sh"', linux_ok, cfg_mac, "allow", ""),
+        ("linux allows python -c mentioning script", 'python3 -c \'print("deploy-wifi.sh")\'', linux_ok, cfg_mac, "allow", ""),
+        ("linux dormant when macos_build_host empty", "xcodebuild -scheme App build", linux_ok, cfg_empty, "allow", ""),
+        ("darwin always allows xcodebuild", "xcodebuild -scheme App build", darwin_ok, cfg_mac, "allow", ""),
+        ("darwin always allows deploy-wifi.sh", "./infra/drydock/deploy-wifi.sh apps/gram Gram", darwin_ok, cfg_mac, "allow", ""),
+    ]
+    for label, cmd_str, fake_metrics, cfg_arg, expected_dec, must_contain in matrix:
+        dec, reason = gm.check_command(cmd_str, metrics=fake_metrics, local_cfg=cfg_arg)
+        if dec != expected_dec or (must_contain and must_contain not in (reason or "")):
+            errors.append(f"{label}: expected ({expected_dec!r}, {must_contain!r}), got ({dec!r}, {reason!r})")
+
+    # Live CLI verification across agy + codex + claude + malformed config resilience
     with tempfile.TemporaryDirectory() as td:
         base = Path(td)
-        allowed_repo = base / "allowed-repo"
-        private_repo = base / "private-repo"
-        plain_dir = base / "not-a-git-repo"
-        wt_dir = base / "wt-isolated-branch"
-        for d in (allowed_repo, private_repo, plain_dir):
-            d.mkdir()
-        for repo in (allowed_repo, private_repo):
-            run_cmd(["git", "init", "-q", "-b", "main", str(repo)])
-            run_cmd(["git", "-C", str(repo), "config", "user.email", "t@example.com"])
-            run_cmd(["git", "-C", str(repo), "config", "user.name", "T"])
-            (repo / "README.md").write_text("# Demo\n", encoding="utf-8")
-            run_cmd(["git", "-C", str(repo), "add", "README.md"])
-            run_cmd(["git", "-C", str(repo), "commit", "-q", "--no-verify", "-m", "init"])
-        r_wt = run_cmd(["git", "-C", str(allowed_repo), "worktree", "add", "-q", str(wt_dir), "-b", "wt-test"])
-        if r_wt.returncode != 0:
-            return "fail", f"failed to create temp git worktree: {r_wt.stderr.strip()}"
-
         cfg_path = base / "guard.json"
         cfg_path.write_text(
-            json.dumps(
-                {
-                    "offload_hosts": ["worker-a"],
-                    "cloud_offload": {
-                        "allowed-repo": {
-                            "command": "codex exec --cloud --env env_demo --json \"<task>\"",
-                            "scope": "Rust crates only",
-                        },
-                        "*": {"command": "SHOULD_NEVER_MATCH_WILDCARD"},
-                        "private-*": "SHOULD_NEVER_MATCH_GLOB",
-                    },
-                }
-            ),
+            json.dumps({"macos_build_host": "mac-build-box", "macos_only_scripts": ["deploy-wifi.sh"]}),
             encoding="utf-8",
         )
-        load_env = {
-            **os.environ,
-            "AGENT_OS_LOCAL_GUARD_JSON": str(cfg_path),
-            "AGENT_MAX_BUILD_LOAD_PER_CORE": "0.0001",
-            "AGENT_MIN_BUILD_FREE_GIB": "0",
-        }
+        cli_env = {**os.environ, "AGENT_OS_LOCAL_GUARD_JSON": str(cfg_path), "AGENT_MIN_BUILD_FREE_GIB": "0", "AGENT_MAX_BUILD_LOAD_PER_CORE": "0"}
+        expect_block = sys.platform != "darwin"
 
-        def invoke_guard(driver: str, cwd_arg: Path | None, payload_cwd: Path | None = None) -> tuple[int, str]:
-            if driver == "agy":
-                payload: dict[str, Any] = {"toolCall": {"args": {"CommandLine": "cargo test"}}}
-                if payload_cwd is not None:
-                    payload["toolCall"]["args"]["Cwd"] = str(payload_cwd)
-            else:
-                payload = {"tool_input": {"command": "cargo test"}}
-                if payload_cwd is not None:
-                    payload["cwd"] = str(payload_cwd)
-            r = run_cmd([sys.executable, guard, "--driver", driver], cwd=cwd_arg, env=load_env, stdin=json.dumps(payload))
-            if driver == "agy":
-                parsed = json.loads(r.stdout) if r.stdout.strip() else {}
-                return (0 if parsed.get("decision") == "allow" else 2), str(parsed.get("reason", ""))
-            return r.returncode, r.stderr
-
-        # Positive control A: allowlisted repo checkout triggers vendor-cloud hint across all 3 drivers
-        for driver in ("agy", "codex", "claude"):
-            rc, msg = invoke_guard(driver, allowed_repo)
-            if rc != 2 or "env_demo" not in msg or "Rust crates only" not in msg or "playbooks/cloud-offload/SKILL.md" not in msg:
-                errors.append(f"{driver} missed cloud_offload hint on allowlisted checkout: rc={rc} msg={msg[:180]!r}")
-
-        # Positive control B: git worktree whose basename differs still resolves canonical repo slug via payload cwd
-        for driver in ("agy", "codex", "claude"):
-            rc, msg = invoke_guard(driver, plain_dir, payload_cwd=wt_dir)
-            if rc != 2 or "env_demo" not in msg or "'allowed-repo'" not in msg:
-                errors.append(f"{driver} failed canonical worktree resolution for cloud_offload: rc={rc} msg={msg[:180]!r}")
-
-        # Negative control C: unconfigured private repo stays fail-closed (no cloud-offload hint, wildcards rejected)
-        for driver in ("agy", "codex", "claude"):
-            rc, msg = invoke_guard(driver, private_repo)
-            if rc != 2:
-                errors.append(f"{driver} failed to block heavy cmd under load in private-repo: rc={rc}")
-            elif "cloud-offload" in msg or "env_demo" in msg or "SHOULD_NEVER_MATCH" in msg:
-                errors.append(f"{driver} leaked cloud_offload hint into unconfigured private-repo: {msg[:180]!r}")
-
-        # Negative control D: non-git directory stays fail-closed
-        rc_plain, msg_plain = invoke_guard("codex", plain_dir)
-        if rc_plain != 2 or "cloud-offload" in msg_plain or "SHOULD_NEVER_MATCH" in msg_plain:
-            errors.append(f"non-git dir leaked cloud_offload hint: rc={rc_plain} msg={msg_plain[:180]!r}")
-
-        # Negative control E: malformed cloud_offload shapes never crash any driver
-        bad_cfg = base / "bad-cloud-guard.json"
-        for bad_val in (["not-a-dict"], {"allowed-repo": 123}, {"allowed-repo": {"command": "   "}}):
-            bad_cfg.write_text(json.dumps({"cloud_offload": bad_val}), encoding="utf-8")
-            bad_env = {**load_env, "AGENT_OS_LOCAL_GUARD_JSON": str(bad_cfg)}
+        for cmd_str in ("xcodebuild -scheme Demo build", "./infra/drydock/deploy-wifi.sh apps/demo Demo"):
             for driver in ("agy", "codex", "claude"):
-                pl = {"toolCall": {"args": {"CommandLine": "cargo test"}}} if driver == "agy" else {"tool_input": {"command": "cargo test"}}
-                r_bad = run_cmd([sys.executable, guard, "--driver", driver], cwd=allowed_repo, env=bad_env, stdin=json.dumps(pl))
+                payload = {"toolCall": {"args": {"CommandLine": cmd_str}}} if driver == "agy" else {"tool_input": {"command": cmd_str}}
+                r = run_cmd([sys.executable, guard, "--driver", driver], env=cli_env, stdin=json.dumps(payload))
                 if driver == "agy":
-                    parsed = json.loads(r_bad.stdout) if r_bad.stdout.strip() else {}
-                    if r_bad.returncode != 0 or parsed.get("decision") != "deny" or "cloud-offload" in parsed.get("reason", ""):
-                        errors.append(f"agy failed on malformed cloud_offload {bad_val!r}: rc={r_bad.returncode} out={r_bad.stdout[:180]!r}")
-                elif r_bad.returncode != 2 or "cloud-offload" in r_bad.stderr:
-                    errors.append(f"{driver} failed on malformed cloud_offload {bad_val!r}: rc={r_bad.returncode}")
-
-        # Negative/positive control F: tool-level Cwd/cwd/workdir overrides session-level payload["cwd"]
-        for drv, pl, expect_hint in (
-            ("agy", {"cwd": str(allowed_repo), "toolCall": {"args": {"CommandLine": "cargo test", "Cwd": str(private_repo)}}}, False),
-            ("codex", {"cwd": str(allowed_repo), "tool_input": {"command": "cargo test", "cwd": str(private_repo)}}, False),
-            ("codex", {"cwd": str(allowed_repo), "tool_input": {"command": "cargo test", "workdir": str(private_repo)}}, False),
-            ("claude", {"cwd": str(allowed_repo), "tool_input": {"command": "cargo test", "cwd": str(private_repo)}}, False),
-            ("agy", {"cwd": str(base), "toolCall": {"args": {"CommandLine": "cargo test", "Cwd": str(allowed_repo)}}}, True),
-            ("codex", {"cwd": str(base), "tool_input": {"command": "cargo test", "workdir": "allowed-repo"}}, True),
-        ):
-            r_ov = run_cmd([sys.executable, guard, "--driver", drv], cwd=private_repo, env=load_env, stdin=json.dumps(pl))
-            blob = r_ov.stdout if drv == "agy" else r_ov.stderr
-            has_hint = "env_demo" in blob
-            if has_hint != expect_hint:
-                errors.append(f"{drv} cwd precedence mismatch (expect_hint={expect_hint}): {blob[:180]!r}")
-
-        # Negative/positive control G: submodules (even with allowlisted slug name) and worktrees-of-submodules stay fail-closed; bare-repo worktrees resolve canonically
-        run_cmd(["git", "-c", "protocol.file.allow=always", "-C", str(allowed_repo), "submodule", "add", "-q", str(private_repo), "vendor/private-sub"])
-        run_cmd(["git", "-C", str(allowed_repo), "commit", "-q", "--no-verify", "-m", "add submodule"])
-        wt_sub = base / "wt-sub"
-        run_cmd(["git", "-C", str(allowed_repo), "worktree", "add", "-q", str(wt_sub), "-b", "br-sub"])
-        run_cmd(["git", "-c", "protocol.file.allow=always", "-C", str(wt_sub), "submodule", "update", "--init", "-q"])
-
-        run_cmd(["git", "-c", "protocol.file.allow=always", "-C", str(private_repo), "submodule", "add", "-q", str(allowed_repo), "vendor/allowed-repo"])
-        run_cmd(["git", "-C", str(private_repo), "commit", "-q", "--no-verify", "-m", "add colliding submodule"])
-        wt_priv = base / "wt-priv"
-        run_cmd(["git", "-C", str(private_repo), "worktree", "add", "-q", str(wt_priv), "-b", "br-priv"])
-        run_cmd(["git", "-c", "protocol.file.allow=always", "-C", str(wt_priv), "submodule", "update", "--init", "-q"])
-        wt_of_sub = base / "wt-of-sub"
-        run_cmd(["git", "-C", str(private_repo / "vendor/allowed-repo"), "worktree", "add", "-q", str(wt_of_sub), "-b", "br-sub-wt"])
-
-        bare_allowed, bare_private = base / "allowed-repo.git", base / "private-repo.git"
-        run_cmd(["git", "clone", "--bare", "-q", str(allowed_repo), str(bare_allowed)])
-        run_cmd(["git", "clone", "--bare", "-q", str(private_repo), str(bare_private)])
-        wt_bare_ok = base / "wt-bare-ok"
-        run_cmd(["git", "-C", str(bare_allowed), "worktree", "add", "-q", str(wt_bare_ok), "-b", "b-ok"])
-        (base / "spoof").mkdir()
-        wt_bare_spoof = base / "spoof" / "allowed-repo"
-        run_cmd(["git", "-C", str(bare_private), "worktree", "add", "-q", str(wt_bare_spoof), "-b", "b-spoof"])
-
-        corrupt_allowed = base / "corrupt-dir" / "allowed-repo"
-        corrupt_allowed.mkdir(parents=True)
-        (corrupt_allowed / ".git").write_text("gitdir: /nonexistent/broken\n", encoding="utf-8")
-
-        spoof_empty_cd = base / "spoof-empty-cd" / "allowed-repo"
-        spoof_empty_cd.parent.mkdir(parents=True)
-        run_cmd(["git", "-C", str(private_repo), "worktree", "add", "-q", str(spoof_empty_cd), "-b", "br-empty-cd"])
-        gd_rel = (spoof_empty_cd / ".git").read_text(encoding="utf-8").split(":", 1)[1].strip()
-        ((spoof_empty_cd / gd_rel).resolve() / "commondir").write_text("", encoding="utf-8")
-
-        for label, target_dir, expect_hint in (
-            ("submod-in-normal", allowed_repo / "vendor/private-sub", False),
-            ("submod-in-worktree", wt_sub / "vendor/private-sub", False),
-            ("colliding-submod-in-private", private_repo / "vendor/allowed-repo", False),
-            ("colliding-submod-in-private-wt", wt_priv / "vendor/allowed-repo", False),
-            ("worktree-of-submodule", wt_of_sub, False),
-            ("bare-allowed-wt", wt_bare_ok, True),
-            ("bare-private-spoof-wt", wt_bare_spoof, False),
-            ("corrupt-gitdir-allowed-name", corrupt_allowed, False),
-            ("empty-commondir-spoof-wt", spoof_empty_cd, False),
-        ):
-            rc_g, msg_g = invoke_guard("codex", target_dir)
-            if rc_g != 2 or (("env_demo" in msg_g) != expect_hint):
-                errors.append(f"{label} failed (rc={rc_g}, expect_hint={expect_hint}): {msg_g[:180]!r}")
-
-        # Negative control H: malformed cwd (~unknown, NUL byte), malformed session_cwd + relative tool cwd, and corrupt .git gitdir never crash or fail open
-        corrupt_repo = base / "corrupt-repo"
-        corrupt_repo.mkdir()
-        (corrupt_repo / ".git").write_text("gitdir: /tmp/foo\x00bar\n", encoding="utf-8")
-        for label, cwd_val, sess_val, cwd_proc in (
-            ("tilde-unknown", "~nonexistent_user_xyz_aos/repo", None, plain_dir),
-            ("nul-cwd", "foo\x00bar", None, plain_dir),
-            ("corrupt-gitdir", None, None, corrupt_repo),
-            ("tilde-session-rel-dot", ".", "~nonexistent_user_xyz_aos", allowed_repo),
-            ("nul-session-rel-dot", ".", "/tmp/bad\x00dir", allowed_repo),
-            ("tilde-session-rel-allowed", "allowed-repo", "~nonexistent_user_xyz_aos", base),
-            ("nul-session-rel-allowed", "allowed-repo", "/tmp/bad\x00dir", base),
-        ):
-            for drv in ("agy", "codex", "claude"):
-                if drv == "agy":
-                    pl: dict[str, Any] = {"toolCall": {"args": {"CommandLine": "cargo test"}}}
-                    if cwd_val is not None:
-                        pl["toolCall"]["args"]["Cwd"] = cwd_val
-                    if sess_val is not None:
-                        pl["cwd"] = sess_val
+                    parsed = json.loads(r.stdout) if r.stdout.strip() else {}
+                    got_block = parsed.get("decision") == "deny"
+                    msg = str(parsed.get("reason", ""))
                 else:
-                    pl = {"tool_input": {"command": "cargo test"}}
-                    if cwd_val is not None:
-                        pl["tool_input"]["workdir" if sess_val is not None else "cwd"] = cwd_val
-                    if sess_val is not None:
-                        pl["cwd"] = sess_val
-                r_m = run_cmd([sys.executable, guard, "--driver", drv], cwd=cwd_proc, env=load_env, stdin=json.dumps(pl))
-                if drv == "agy":
-                    parsed = json.loads(r_m.stdout) if r_m.stdout.strip() else {}
-                    if r_m.returncode != 0 or parsed.get("decision") != "deny" or "env_demo" in parsed.get("reason", ""):
-                        errors.append(f"{label} {drv} failed: rc={r_m.returncode} out={r_m.stdout[:160]!r} err={r_m.stderr[:160]!r}")
-                elif r_m.returncode != 2 or "Traceback" in r_m.stderr or "env_demo" in r_m.stderr:
-                    errors.append(f"{label} {drv} failed: rc={r_m.returncode} err={r_m.stderr[:160]!r}")
+                    got_block = r.returncode == 2
+                    msg = r.stderr
+                if got_block != expect_block or (expect_block and "mac-build-box" not in msg):
+                    errors.append(f"cli {driver} {cmd_str!r}: expect_block={expect_block}, got_block={got_block}, msg={msg[:160]!r}")
+
+        bad_cfg = base / "bad-platform-guard.json"
+        for bad_val in ({"macos_build_host": ["not-a-str"]}, {"macos_build_host": "mac-build-box", "macos_only_scripts": "not-a-list"}):
+            bad_cfg.write_text(json.dumps(bad_val), encoding="utf-8")
+            bad_env = {**cli_env, "AGENT_OS_LOCAL_GUARD_JSON": str(bad_cfg)}
+            for driver in ("agy", "codex", "claude"):
+                payload = {"toolCall": {"args": {"CommandLine": "git status -sb"}}} if driver == "agy" else {"tool_input": {"command": "git status -sb"}}
+                r_bad = run_cmd([sys.executable, guard, "--driver", driver], env=bad_env, stdin=json.dumps(payload))
+                if r_bad.returncode != 0 or (driver == "agy" and json.loads(r_bad.stdout).get("decision") != "allow"):
+                    errors.append(f"malformed config {bad_val!r} broke {driver}: rc={r_bad.returncode} out={r_bad.stdout[:120]!r}")
 
     if errors:
         return "fail", "; ".join(errors[:5])
-    return "pass", "cloud-offload verified across agy+codex+claude (allowlist + worktree/bare/submodule resolution + cwd precedence + fail-closed private/non-git/malformed/NUL)"
+    return "pass", f"platform-routing verified across agy+codex+claude ({len(matrix)} OS matrix cases + live CLI + malformed config resilience)"

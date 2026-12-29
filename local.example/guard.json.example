@@ -16,10 +16,8 @@
     "worker-linux",
     "homelab-hub"
   ],
-  "cloud_offload": {
-    "example-linux-repo": {
-      "command": "codex exec --cloud --env <ENV_ID> --json \"<task>\"",
-      "scope": "Linux builds/tests and PR reviews (keep local-only/private work local)"
-    }
-  }
+  "macos_build_host": "mac-build-host",
+  "macos_only_scripts": [
+    "deploy-wifi.sh"
+  ]
 }

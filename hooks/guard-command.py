@@ -9,6 +9,7 @@ Enforces deterministic guardrails for:
   5. Outbound email send blocking
   6. Host resource preflight before heavy builds/VMs (disk <5 GiB, high CPU load,
      macOS memory/swap pressure, Linux low MemAvailable, overlapping Apple containers on <=24 GiB Macs)
+  7. Optional non-macOS platform routing guard (configured via macos_build_host in ~/.agents/local/guard.json)
 """
 
 from __future__ import annotations
@@ -87,6 +88,7 @@ ASK_OR_WARN_PATTERNS: list[tuple[re.Pattern[str], str]] = [
 CARGO_HEAVY_SUBCMDS = {"build", "test", "check", "clippy", "install", "bench"}
 SWIFT_HEAVY_SUBCMDS = {"build", "test"}
 CONTAINER_LAUNCH_SUBCMDS = {"run", "build"}
+MACOS_ONLY_COMMANDS = {"xcodebuild", "xcodegen", "xcrun", "simctl", "devicectl", "xcode-select", "PlistBuddy"}
 DEFAULT_CONTAINER_HEAVY_SCRIPTS: frozenset[str] = frozenset()
 DEFAULT_LOCAL_HEAVY_SCRIPTS: frozenset[str] = frozenset({"verify-release.sh", "build-pgo-arm64.sh"})
 SWAP_USED_RE = re.compile(r"\bused\s*=\s*([0-9]+(?:\.[0-9]+)?)\s*([KMGTP])?", re.IGNORECASE)
@@ -111,30 +113,6 @@ SECRET_FILE_RE = re.compile(
 )
 
 
-def _normalize_cloud_offload(raw: Any) -> dict[str, dict[str, str]]:
-    """Normalize optional fail-closed cloud_offload allowlist (explicit repo slugs only; rejects wildcards)."""
-    out: dict[str, dict[str, str]] = {}
-    if not isinstance(raw, dict):
-        return out
-    for raw_repo, raw_entry in raw.items():
-        if not isinstance(raw_repo, str):
-            continue
-        repo_key = raw_repo.strip().lower()
-        if not repo_key or "*" in repo_key or "?" in repo_key:
-            continue
-        if isinstance(raw_entry, str) and raw_entry.strip():
-            out[repo_key] = {"command": raw_entry.strip(), "scope": ""}
-        elif isinstance(raw_entry, dict):
-            cmd_val = raw_entry.get("command")
-            scope_val = raw_entry.get("scope")
-            if isinstance(cmd_val, str) and cmd_val.strip():
-                out[repo_key] = {
-                    "command": cmd_val.strip(),
-                    "scope": scope_val.strip() if isinstance(scope_val, str) else "",
-                }
-    return out
-
-
 def load_local_guard_config() -> dict[str, Any]:
     """Load optional local overlay from ~/.agents/local/guard.json (or AGENT_OS_LOCAL_GUARD_JSON)."""
     cfg: dict[str, Any] = {
@@ -142,7 +120,8 @@ def load_local_guard_config() -> dict[str, Any]:
         "container_heavy_scripts": [],
         "local_heavy_scripts": [],
         "offload_hosts": [],
-        "cloud_offload": {},
+        "macos_build_host": "",
+        "macos_only_scripts": [],
     }
     env_override = os.environ.get("AGENT_OS_LOCAL_GUARD_JSON")
     if env_override is not None:
@@ -159,134 +138,29 @@ def load_local_guard_config() -> dict[str, Any]:
         return cfg
     if not isinstance(data, dict):
         return cfg
-    for key in ("blocked_gh_orgs", "container_heavy_scripts", "local_heavy_scripts", "offload_hosts"):
+    for key in (
+        "blocked_gh_orgs",
+        "container_heavy_scripts",
+        "local_heavy_scripts",
+        "offload_hosts",
+        "macos_only_scripts",
+    ):
         val = data.get(key)
         if isinstance(val, list):
             cfg[key] = [item.strip() for item in val if isinstance(item, str) and item.strip()]
-    cfg["cloud_offload"] = _normalize_cloud_offload(data.get("cloud_offload"))
+    raw_macos_host = data.get("macos_build_host")
+    if isinstance(raw_macos_host, str) and raw_macos_host.strip():
+        cfg["macos_build_host"] = raw_macos_host.strip()
     return cfg
 
 
-def _is_inside_git_modules(path: Path) -> bool:
-    """Return True if path sits inside a Git superproject's submodule admin tree."""
-    for idx, part in enumerate(path.parts):
-        if part == "modules" and idx > 0:
-            parent_dir = Path(*path.parts[:idx])
-            try:
-                if (
-                    parent_dir.name == ".git"
-                    or (parent_dir / "HEAD").is_file()
-                    or (parent_dir / "commondir").is_file()
-                ):
-                    return True
-            except (OSError, ValueError):
-                return True
-    return False
-
-
-def detect_repo_name(cwd: Optional[str] = None) -> Optional[str]:
-    """Resolve the canonical Git repository directory name from cwd without spawning subprocesses.
-
-    Fail-closed: gitfiles (`.git` files) only resolve when they point to a real top-level worktree
-    admin directory (`<common>/worktrees/<name>` with a valid `commondir` outside any submodule
-    `modules/` tree). Submodules, corrupt gitfiles, and invalid paths return None.
-    """
-    try:
-        start = Path(cwd).expanduser().resolve() if cwd else Path.cwd().resolve()
-    except (OSError, RuntimeError, ValueError):
-        return None
-    try:
-        if start.is_file():
-            start = start.parent
-    except (OSError, ValueError):
-        return None
-    for cur in (start, *start.parents):
-        dot_git = cur / ".git"
-        try:
-            is_dir = dot_git.is_dir()
-            is_file = (not is_dir) and dot_git.is_file()
-        except (OSError, ValueError):
-            return None
-        if is_dir:
-            try:
-                if not (dot_git / "HEAD").is_file():
-                    return None
-            except (OSError, ValueError):
-                return None
-            return cur.name or None
-        if is_file:
-            try:
-                lines = dot_git.read_text(encoding="utf-8", errors="ignore").splitlines()
-                first_line = lines[0].strip() if lines else ""
-                if not first_line.lower().startswith("gitdir:"):
-                    return None
-                raw_dir = first_line.split(":", 1)[1].strip()
-                if not raw_dir or "\x00" in raw_dir:
-                    return None
-                gd = Path(raw_dir)
-                gd = gd.resolve() if gd.is_absolute() else (cur / gd).resolve()
-                commondir_file = gd / "commondir"
-                if not gd.is_dir() or not commondir_file.is_file():
-                    return None
-                cd_lines = commondir_file.read_text(encoding="utf-8", errors="ignore").splitlines()
-                raw_common = cd_lines[0].strip() if cd_lines else ""
-                if not raw_common or "\x00" in raw_common:
-                    return None
-                common = Path(raw_common)
-                common = common.resolve() if common.is_absolute() else (gd / common).resolve()
-                if (
-                    not common.is_dir()
-                    or not (common / "HEAD").is_file()
-                    or gd.parent.name != "worktrees"
-                    or gd.parent.parent != common
-                    or _is_inside_git_modules(common)
-                ):
-                    return None
-                if common.name == ".git":
-                    return common.parent.name or None
-                if common.name.endswith(".git") and len(common.name) > 4:
-                    return common.name[:-4]
-                return common.name or None
-            except (OSError, RuntimeError, ValueError):
-                return None
-    return None
-
-
-def _resolve_cloud_offload(
-    cloud_offload: Optional[dict[str, Any]],
-    cwd: Optional[str],
-) -> tuple[Optional[str], Optional[dict[str, str]]]:
-    normalized = _normalize_cloud_offload(cloud_offload)
-    if not normalized:
-        return None, None
-    repo_name = detect_repo_name(cwd)
-    if not repo_name:
-        return None, None
-    entry = normalized.get(repo_name.lower())
-    if not entry:
-        return None, None
-    return repo_name, entry
-
-
-def _build_resource_remediation(
-    offload_hosts: list[str],
-    cloud_hint: Optional[dict[str, str]] = None,
-    repo_name: Optional[str] = None,
-) -> str:
+def _build_resource_remediation(offload_hosts: list[str]) -> str:
     target = "/".join(offload_hosts) if offload_hosts else "a linked worker"
-    base = (
+    return (
         "Check uptime, container ls, and active T3 threads (t3_thread_list + t3_thread_send); "
         "stop idle containers/buildkit/simulators, cap concurrency (CARGO_BUILD_JOBS=1, <=4 CPUs / <=6G VM), "
         f"or offload eligible work via T3 (t3_environment_links + t3_environment_read -> delegate_task to {target})."
     )
-    if cloud_hint and cloud_hint.get("command"):
-        scope_note = f" (scope: {cloud_hint['scope']})" if cloud_hint.get("scope") else ""
-        label = repo_name or "this repo"
-        base += (
-            f" Or offload '{label}' to vendor cloud via `{cloud_hint['command']}`"
-            f"{scope_note}; see ~/.agents/playbooks/cloud-offload/SKILL.md."
-        )
-    return base
 
 
 def _effective_hard_deny_patterns(local_cfg: dict[str, Any]) -> list[tuple[re.Pattern[str], str]]:
@@ -541,6 +415,46 @@ def _first_subcommand(args: list[str], *, value_opts: set[str] | None = None, sk
     return None
 
 
+def find_macos_only_command(
+    cmd: str,
+    depth: int = 0,
+    *,
+    macos_only_scripts: frozenset[str] | set[str] | None = None,
+) -> Optional[str]:
+    """Return the first macOS/Apple-only executable or script basename invoked by cmd, if any."""
+    if depth > MAX_SHELL_DEPTH:
+        return None
+    scripts = macos_only_scripts if macos_only_scripts is not None else set()
+
+    for sub in extract_substitutions(cmd):
+        matched = find_macos_only_command(sub, depth + 1, macos_only_scripts=scripts)
+        if matched:
+            return matched
+
+    for words in split_shell_segments(cmd):
+        name, args, _ = _strip_wrappers_and_redirs(words)
+        if not name:
+            continue
+        shell_script = _extract_shell_c_script(name, args)
+        if shell_script is not None:
+            matched = find_macos_only_command(shell_script, depth + 1, macos_only_scripts=scripts)
+            if matched:
+                return matched
+            continue
+        if name in MACOS_ONLY_COMMANDS or name in scripts:
+            return name
+        if name in SHELL_COMMANDS or name == "python" or name.startswith("python3") or name == "uv":
+            if (name == "python" or name.startswith("python3")) and _has_inline_interpreter_flag(name, args):
+                continue
+            scan_args = args[1:] if name == "uv" and args and args[0] == "run" else args
+            script_tok = _first_subcommand(scan_args, value_opts={"-m", "-W", "-X", "--python", "--with"})
+            if script_tok:
+                script_base = os.path.basename(script_tok)
+                if script_base in scripts:
+                    return script_base
+    return None
+
+
 def classify_heavy_command(
     cmd: str,
     depth: int = 0,
@@ -739,18 +653,13 @@ def check_host_resources(
     metrics: Optional[dict[str, Any]] = None,
     *,
     offload_hosts: Optional[list[str]] = None,
-    cloud_offload: Optional[dict[str, Any]] = None,
-    cwd: Optional[str] = None,
 ) -> tuple[str, Optional[str]]:
     if not is_heavy and not launches_container:
         return "allow", None
 
     m = metrics if metrics is not None else collect_host_metrics(need_containers=launches_container)
-    loaded_cfg = load_local_guard_config() if (offload_hosts is None or cloud_offload is None) else None
-    hosts = offload_hosts if offload_hosts is not None else (loaded_cfg or {}).get("offload_hosts", [])
-    cloud_cfg = cloud_offload if cloud_offload is not None else (loaded_cfg or {}).get("cloud_offload", {})
-    repo_name, cloud_hint = _resolve_cloud_offload(cloud_cfg, cwd)
-    remediation = _build_resource_remediation(hosts, cloud_hint=cloud_hint, repo_name=repo_name)
+    hosts = offload_hosts if offload_hosts is not None else load_local_guard_config().get("offload_hosts", [])
+    remediation = _build_resource_remediation(hosts)
 
     min_disk = float(os.environ.get("AGENT_MIN_BUILD_FREE_GIB", str(MIN_BUILD_FREE_GIB)))
     free_disk = m.get("free_disk_gib")
@@ -897,56 +806,11 @@ def extract_command(payload: dict, driver: str) -> str:
     return ""
 
 
-def extract_cwd(payload: dict, driver: str) -> Optional[str]:
-    if not isinstance(payload, dict):
-        return None
-    top_cwd_raw = payload.get("cwd")
-    session_cwd = top_cwd_raw.strip() if isinstance(top_cwd_raw, str) and top_cwd_raw.strip() else None
-
-    tool_cwd: Optional[str] = None
-    if driver == "agy":
-        tool_call = payload.get("toolCall")
-        args = tool_call.get("args", {}) if isinstance(tool_call, dict) else {}
-        if isinstance(args, dict):
-            for key in ("Cwd", "cwd"):
-                val = args.get(key)
-                if isinstance(val, str) and val.strip():
-                    tool_cwd = val.strip()
-                    break
-    else:
-        tool_input = payload.get("tool_input") or payload.get("toolInput") or {}
-        if isinstance(tool_input, dict):
-            for key in ("cwd", "workdir"):
-                val = tool_input.get(key)
-                if isinstance(val, str) and val.strip():
-                    tool_cwd = val.strip()
-                    break
-
-    if tool_cwd:
-        if "\x00" in tool_cwd:
-            return tool_cwd
-        try:
-            tp = Path(tool_cwd).expanduser()
-        except (OSError, RuntimeError, ValueError):
-            return tool_cwd
-        if not tp.is_absolute() and session_cwd is not None:
-            if "\x00" in session_cwd:
-                return session_cwd
-            try:
-                sp = Path(session_cwd).expanduser()
-            except (OSError, RuntimeError, ValueError):
-                return session_cwd
-            return str(sp / tp)
-        return str(tp)
-    return session_cwd
-
-
 def check_command(
     cmd: str,
     *,
     metrics: Optional[dict[str, Any]] = None,
     local_cfg: Optional[dict[str, Any]] = None,
-    cwd: Optional[str] = None,
 ) -> tuple[str, Optional[str]]:
     if not cmd.strip():
         return "allow", None
@@ -966,6 +830,26 @@ def check_command(
         if pattern.search(cmd):
             return "ask", reason
 
+    raw_macos_host = cfg.get("macos_build_host")
+    macos_host = raw_macos_host.strip() if isinstance(raw_macos_host, str) else ""
+    effective_platform = str((metrics or {}).get("platform") or sys.platform)
+    if macos_host and effective_platform != "darwin":
+        raw_macos_scripts = cfg.get("macos_only_scripts", [])
+        macos_scripts = (
+            {os.path.basename(s.strip()) for s in raw_macos_scripts if isinstance(s, str) and s.strip()}
+            if isinstance(raw_macos_scripts, list)
+            else set()
+        )
+        matched_apple = find_macos_only_command(cmd, macos_only_scripts=macos_scripts)
+        if matched_apple:
+            return (
+                "deny",
+                f"Blocked macOS/Apple command '{matched_apple}' on {effective_platform}: route Apple/iOS builds, "
+                f"Simulator checks, and device deploys to '{macos_host}' via T3 "
+                "(t3_environment_links -> delegate_task on a pushed branch, or t3_thread_handoff to carry "
+                "uncommitted edits; never raw SSH).",
+            )
+
     container_scripts = DEFAULT_CONTAINER_HEAVY_SCRIPTS | set(cfg.get("container_heavy_scripts", []))
     local_scripts = DEFAULT_LOCAL_HEAVY_SCRIPTS | set(cfg.get("local_heavy_scripts", []))
     is_heavy, launches_container = classify_heavy_command(
@@ -979,8 +863,6 @@ def check_command(
             launches_container,
             metrics=metrics,
             offload_hosts=cfg.get("offload_hosts", []),
-            cloud_offload=cfg.get("cloud_offload", {}),
-            cwd=cwd,
         )
 
     return "allow", None
@@ -999,8 +881,7 @@ def main() -> int:
     payload = parsed if isinstance(parsed, dict) else {}
 
     cmd = extract_command(payload, args.driver)
-    cwd = extract_cwd(payload, args.driver)
-    decision, reason = check_command(cmd, cwd=cwd)
+    decision, reason = check_command(cmd)
 
     if args.driver == "agy":
         out: dict[str, str] = {"decision": decision}

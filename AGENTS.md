@@ -26,6 +26,6 @@
 ## Verification & Host Tooling
 - **Validation-first & fresh proof:** Plan an end-to-end oracle on the real consumer surface—wire missing probes first or flag blind spots; never use the user as manual QA. Fresh proof this turn (`eval-driven-qa`, `adversarial-review`); `skipped` != `pass`; `0 dB`; inspect captures.
 - **Proof != Permanent Test:** Verify with throwaway repros/replays; commit permanent tests only for real regressions through stable interfaces; delete throwaway scripts before commit.
-- **Host headroom & offload:** Check CPU/RAM/swap, VMs/containers & parallel workers before heavy builds—serialize VMs & cap jobs on `<=24 GB` hosts, stop idle VMs/simulators, and offload to configured remote/cloud workers.
+- **Host headroom & routing:** Check CPU/RAM/swap, VMs & workers before heavy builds; serialize VMs & cap jobs on `<=24 GB` hosts, stop idle VMs/simulators, and route OS/hardware-bound (Xcode/GPU) or heavy work to linked hosts.
 - **Local-first & tooling:** `rg`; `git fetch` before branching; `git diff --check`; prefer local CLIs and locked dependency environments.
 - **Secrets:** Read env/secret files silently without printing values; keep out of chat, logs, Git.

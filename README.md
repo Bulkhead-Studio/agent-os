@@ -96,7 +96,6 @@ When `~/.agents/local/AGENTS.local.md` exists, `sync.sh --apply` builds `.genera
 - [`playbooks/apple-shortcuts/SKILL.md`](playbooks/apple-shortcuts/SKILL.md) — compose, sign, and validate `.shortcut` binary plists
 - [`playbooks/browser-ops/SKILL.md`](playbooks/browser-ops/SKILL.md) — Chrome profiles, Safari bookmark migration, favicons, managed policies
 - [`playbooks/cli-design/SKILL.md`](playbooks/cli-design/SKILL.md) — human-first, agent-friendly CLI UX (`clig.dev` rubric)
-- [`playbooks/cloud-offload/SKILL.md`](playbooks/cloud-offload/SKILL.md) — vendor-cloud offload (`claude ultrareview`, `codex exec --cloud`, `agy --remote-agent`) with fail-closed repo allowlists
 - [`playbooks/context-brief/SKILL.md`](playbooks/context-brief/SKILL.md) — read-only `/how`, `/teach`, `/why`, `/recall`, `/ketchup` catch-ups
 - [`playbooks/gemini-billing-recovery/SKILL.md`](playbooks/gemini-billing-recovery/SKILL.md) — recover Gemini API / AI Studio HTTP 402 & Cloud Prepay issues
 - [`playbooks/ios-native-craft/SKILL.md`](playbooks/ios-native-craft/SKILL.md) — native Swift/SwiftUI iOS & watchOS apps, Liquid Glass, Widgets, Watch, xcodegen

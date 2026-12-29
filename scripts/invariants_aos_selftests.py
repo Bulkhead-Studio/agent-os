@@ -86,12 +86,19 @@ def selftest_aos_cli(root: Path) -> tuple[str, str]:
             errors.append("aos doctor missed deleted README hero banner on Tier-2 repo")
         (demo / "assets/demo-app-banner.svg").write_bytes(banner_bytes)
 
-        # 2. Tampering a synced gate fails `aos gates sync --check`
+        # 2. Tampering a synced gate fails `aos gates sync --check` and `aos doctor` reports body vs stamp SHA
         gate_file = demo / "scripts/check-docs.sh"
         gate_file.write_text(gate_file.read_text(encoding="utf-8") + "\n# drift\n", encoding="utf-8")
         r_drift = run_cmd([aos, "gates", "sync", str(demo), "--check", "--json"])
         if r_drift.returncode == 0:
             errors.append("aos gates sync --check missed tampered gate drift")
+        r_doc_drift = run_cmd([aos, "doctor", str(demo), "--json"])
+        if r_doc_drift.returncode == 0:
+            errors.append("aos doctor missed body-tampered gate drift")
+        else:
+            gs = {c["id"]: c for c in json.loads(r_doc_drift.stdout)["repos"][0]["checks"]}.get("gate-sync", {})
+            if "modified scripts/check-docs.sh (body " not in gs.get("detail", ""):
+                errors.append(f"aos doctor did not distinguish modified body from stale stamp: {gs}")
 
         # 3. `aos gates sync` repairs drift cleanly
         r_fix = run_cmd([aos, "gates", "sync", str(demo), "--json"])

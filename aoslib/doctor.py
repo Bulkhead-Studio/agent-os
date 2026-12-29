@@ -196,8 +196,10 @@ def _check_gate_sync(agent_os_root: Path, repo_root: Path, contract: dict[str, A
             issues.append(f"missing {gates_dir}/{gname}")
             continue
         declared, actual_sha = read_gate_stamp(target)
-        if declared != expected_sha or actual_sha != expected_sha:
+        if declared != expected_sha:
             issues.append(f"stale {gates_dir}/{gname} ({declared or 'unstamped'} != {expected_sha})")
+        elif actual_sha != expected_sha:
+            issues.append(f"modified {gates_dir}/{gname} (body {actual_sha} != stamp {expected_sha})")
     if issues:
         return "fail", "; ".join(issues) + f" -> run `~/.agents/bin/aos gates sync {repo_root}`"
     return "pass", f"{', '.join(wanted)} synced in {gates_dir}/"

@@ -48,6 +48,30 @@ These practices come from running multi-machine, multi-harness setups (Claude Co
 6. **Code = truth, Markdown = navigation:** Put volatile details, constants, and `INVARIANT:`/`WHY:` tags in code and tests. Keep settled architectural choices + rejected alternatives in one append-only root `DECISIONS.md`. Track tasks in GitHub Issues, not `TODO.md` or sprawling `docs/` trees.
 7. **Strict OSS vs. private boundary:** Keep personal hostnames, LAN IPs, multi-machine routing, and personal context strictly out of OSS repositories (use RFC 5737 `192.0.2.x` / `*.example` placeholders).
 
+## Starting a New Project (Day-0 Bootstrap)
+
+When asked to start or bootstrap a new repository using this standard, set up the following on commit #1—no global install, no copied generic gate scripts:
+
+1. **Root files (minimal & self-contained):**
+   - `README.md` — concise pitch, how to run/verify, and links to code/decisions.
+   - `AGENTS.md` (`<= 40` lines) — only non-discoverable build/test/verify commands, hard domain invariants/landmines, and this methodology line:
+     > Follow BPINP (Best Part Is No Part) — keep changes clean and minimal, and research SOTA / existing solutions outside the repo before reinventing the wheel.
+   - `CLAUDE.md` — exact one-line pointer: `@AGENTS.md`
+   - `DECISIONS.md` — record stack/architecture choice #1 (Rebuild vs. Reuse + SOTA comparison + rejected options).
+   - `SECURITY.md` + `LICENSE` (for public/OSS repos).
+2. **Native dead-code & lint enforcement (choose the repo's ecosystem):**
+   - **Rust (`Cargo.toml`):** `[lints.rust]` → `dead_code = "deny"`, `unused_imports = "deny"`, `unused_variables = "deny"`.
+   - **TypeScript (`tsconfig.json`):** `"strict": true`, `"noUnusedLocals": true`, `"noUnusedParameters": true`.
+   - **Python (`pyproject.toml`):** `ruff` with `F401,F841,F811` (plus `pytest` / `uv`).
+   - **Swift / Apple:** Swift 6 strict concurrency + compiler warnings clean; keep signing PII in gitignored `Config/LocalSigning.xcconfig` included last in `Config/Base.xcconfig`.
+3. **Domain invariants & privacy:**
+   - Add a focused `scripts/check-invariants.py` (with `--self-test` negative controls proving each rule catches a synthetic violation) as soon as the repo has real structural or safety invariants to protect.
+   - For **public repos**, ensure GitHub Secret Scanning & Push Protection are enabled (org-wide or per-repo), and optionally copy standalone [`skills/repo-knowledge-stack/scripts/check-private.sh`](skills/repo-knowledge-stack/scripts/check-private.sh) for local leak/PII checks.
+   - Optional fast pre-push hook (`.githooks/pre-push`, `< 5s` — typecheck + invariants only, never multi-minute suites).
+4. **Skills (only when earned):**
+   - Start with `0` repo skills unless a genuinely multi-step workflow already exists. When adding any skill under `.agents/skills/<name>/SKILL.md`, commit `.claude/skills -> ../.agents/skills`.
+5. **OSS hygiene check:** Confirm zero personal hostnames, LAN IPs, private tool routing, or personal context entered the repo before the first push.
+
 ## Curated skills & playbooks (cherry-pick, don't hoard)
 
 Every file below grew out of real project friction. **Do not install all of them globally.** Read what fits a problem you actually have, adapt it into the relevant repo's `.agents/skills/`, or point your agent at a playbook on demand.

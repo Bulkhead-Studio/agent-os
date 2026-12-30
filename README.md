@@ -60,7 +60,7 @@ When asked to start or bootstrap a new repository using this standard, set up th
      > Follow BPINP (Best Part Is No Part) — keep changes clean and minimal, and research SOTA / existing solutions outside the repo before reinventing the wheel.
    - `CLAUDE.md` — exact one-line pointer: `@AGENTS.md`
    - `DECISIONS.md` — record stack/architecture choice #1 (Rebuild vs. Reuse + SOTA comparison + rejected options).
-   - `SECURITY.md` + `LICENSE` (for public/OSS repos).
+   - `SECURITY.md` + `LICENSE` (for public/OSS repos) — choose the most permissive license allowed by dependencies and design: **default to MIT**, favor permissive dependencies to keep it viable, and only step up (e.g., Apache-2.0 / GPL) when a dependency or explicit design requires it.
 2. **Native dead-code & lint enforcement (choose the repo's ecosystem):**
    - **Rust (`Cargo.toml`):** `[lints.rust]` → `dead_code = "deny"`, `unused_imports = "deny"`, `unused_variables = "deny"`.
    - **TypeScript (`tsconfig.json`):** `"strict": true`, `"noUnusedLocals": true`, `"noUnusedParameters": true`.

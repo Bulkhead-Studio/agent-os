@@ -1,113 +1,95 @@
 <p align="center">
-  <img src="assets/agent-os-banner.svg" width="820" alt="Agent OS — One source of truth across Codex, Antigravity & Claude Code" />
+  <img src="assets/agent-os-banner.svg" width="820" alt="Agent OS — Curated skills & repo-first best practices for coding agents" />
 </p>
 
 <p align="center">
-  <a href="sync.sh"><img src="https://img.shields.io/badge/Harnesses-Codex_%C2%B7_AGY_%C2%B7_Claude-efe9df?style=flat-square&labelColor=101116" alt="Codex, Antigravity, and Claude Code harnesses" /></a>
-  <a href="scripts/check-invariants.py"><img src="https://img.shields.io/badge/Gates-Self--Tested-3f9972?style=flat-square&labelColor=101116" alt="Self-tested invariants" /></a>
-  <a href="AGENTS.md"><img src="https://img.shields.io/badge/AGENTS.md-%E2%89%A4_4_KB-efe9df?style=flat-square&labelColor=101116" alt="AGENTS.md <= 4 KB" /></a>
+  <a href="skills/"><img src="https://img.shields.io/badge/Skills-Cherry--Pick_Per_Repo-efe9df?style=flat-square&labelColor=101116" alt="Cherry-pick skills per repo" /></a>
+  <a href="playbooks/"><img src="https://img.shields.io/badge/Playbooks-On--Demand-efe9df?style=flat-square&labelColor=101116" alt="On-demand playbooks" /></a>
+  <a href="scripts/check-repo.py"><img src="https://img.shields.io/badge/Checks-Self--Tested-3f9972?style=flat-square&labelColor=101116" alt="Self-tested repo checks" /></a>
   <a href="DECISIONS.md"><img src="https://img.shields.io/badge/Decisions-DECISIONS.md-efe9df?style=flat-square&labelColor=101116" alt="Architectural decisions" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-3f9972?style=flat-square&labelColor=101116" alt="MIT License" /></a>
 </p>
 
 ---
 
-**One set of rules, skills, safety guards, and repository gates for Codex, Antigravity, Claude Code, and any coding agent.** Lives at `~/.agents`; personal overrides stay gitignored in `~/.agents/local/`.
+**A battle-tested collection of coding-agent skills and engineering practices—written primarily for AI coding agents to read, adapt, and cherry-pick into individual repositories.**
+
+> **Core wisdom (read this first):** **Do not install a global Agent OS.** Keep your coding harnesses vanilla, keep global config near zero, and let every repository be self-contained (`git clone` = working setup on every machine). The skills in this repository are distilled consequences of real projects—they belong inside the specific repository that needs them (`.agents/skills/`), or loaded on demand, not synced globally into every unrelated workspace.
 
 ## Paste into your coding agent (recommended)
 
-Copy this into Claude Code, Codex, Antigravity, Cursor, or any coding agent to audit your setup and adopt Agent OS safely:
+Send this repo to Claude Code, Codex, Antigravity, Cursor, Pi, or any coding agent:
 
 ```text
-Inspect https://github.com/Bulkhead-Studio/agent-os and help me adopt Agent OS safely. Do NOT modify files yet—follow these 3 phases:
+Inspect https://github.com/Bulkhead-Studio/agent-os (read-only first). Do NOT install a global control plane or create ~/.agents.
 
-1. Discover & diagnose (read-only): Inspect my installed coding harnesses, existing global rules/skills/hooks, and active repos. Also mine recent session logs/transcripts wherever my harness stores them (e.g. ~/.claude/projects, ~/.codex/sessions, editor/agent logs, or recent git log) to spot recurring friction, missing validation loops, bloated docs, or repeated corrections.
-2. Propose & interview: Share a concise diagnosis + top wins from my past sessions, then ask me to confirm:
-   - Which harnesses to wire and which existing personal rules/hosts/orgs/skills belong in gitignored ~/.agents/local/ (AGENTS.local.md, guard.json, pii.json, local/skills/).
-   - Which repos to convert (`aos adopt`) or start fresh (`aos new`), plus tier, visibility, or live-synced `mode = "fork"`.
-   - Which recurring mistakes from past sessions to turn into deterministic checks (`check-invariants.py`) instead of prose.
-3. Execute & verify (only after I approve): Clone Agent OS to ~/.agents, preserve my personal config in ~/.agents/local/, run `~/.agents/sync.sh --apply` (if Codex reports an untrusted command guard, pause and ask me to trust it in `codex` -> `/hooks`, then verify with `~/.agents/sync.sh --check --home-only`), convert approved repos with `~/.agents/bin/aos adopt <path> --tier 2 --json` + `~/.agents/skills/repo-knowledge-stack/SKILL.md` (Code-as-Truth), and verify each with `~/.agents/bin/aos doctor <path> --run-invariants`.
+1. Read README.md and DECISIONS.md to understand the repo-first philosophy (vanilla harnesses, zero global sync scripts, terse per-repo AGENTS.md + CLAUDE.md, deterministic repo checks/evals, BPINP + SOTA research before building, and cherry-picked per-repo skills).
+2. Inspect my active repository (or current setup and recent git/session friction) and tell me honestly:
+   - What global bloat, duplicated docs, or fragile hooks I should delete instead of maintaining.
+   - What terse non-discoverable rules belong in this repo's AGENTS.md (<= 40 lines) + CLAUDE.md (`@AGENTS.md`).
+   - Which native linter/compiler flags, GitHub push-protection settings, or domain `check-invariants.py` / eval checks would catch my real recurring bugs deterministically.
+   - Which 1–3 skills or playbooks from this repo (if any) are actually worth adapting into this repo's `.agents/skills/` (or invoking on demand).
+3. Wait for my go-ahead before editing files.
 ```
 
-## Manual quickstart
+## How this workflow actually works (the principles)
 
-```sh
-git clone https://github.com/Bulkhead-Studio/agent-os.git ~/.agents
-~/.agents/sync.sh --apply    # wire installed harnesses, install git hooks, and verify
-```
+These practices come from running multi-machine, multi-harness setups (Claude Code, Codex, Antigravity, Pi) across real Rust, Swift/iOS, TypeScript/WebGPU, Python, and hardware projects—and deleting everything that had negative ROI:
 
-Requires `git` and Python 3.11+. Move any existing `~/.agents` aside first. In Codex, run `codex`, open `/hooks`, trust the command guard, then verify with `~/.agents/sync.sh --check`.
+1. **No global setup by default:** Multi-machine sync scripts, global command-guard hooks, and copied 4,000-line generic gate scripts create constant harness-upgrade churn and drift across laptops/workstations. Vanilla harnesses reading plain repository files work identically on every machine with zero sync tooling. Only in rare cases (a personal non-code workspace, or a tiny machine-local native file like `~/.claude/CLAUDE.md` / `~/.codex/AGENTS.md`) does global context earn its keep.
+2. **BPINP + research SOTA before inventing the wheel:** *Best Part Is No Part.* Keep architectures and diffs minimal, delete dead paths cleanly, and research SOTA tools, papers, and native ecosystem features outside the repo before writing bespoke scaffolding.
+3. **Terse per-repo `AGENTS.md` + one-line `CLAUDE.md`:** Keep `AGENTS.md` short (`<= 40` lines): only non-discoverable build/test/deploy commands, hard domain landmines, and methodology. Keep a committed one-line `CLAUDE.md` containing `@AGENTS.md`—even though newer Claude Code reads `AGENTS.md` natively, adding a `CLAUDE.local.md` causes Claude Code to stop reading `AGENTS.md` unless `CLAUDE.md` imports it.
+4. **Skills belong in repo context (`.agents/skills/`):** Codex, Antigravity, and Pi discover `<repo>/.agents/skills/<name>/SKILL.md` natively. Commit one relative symlink so Claude Code sees the exact same skills via plain `git pull`:
+   ```sh
+   mkdir -p .claude && ln -s ../.agents/skills .claude/skills
+   ```
+   A repo with `0` skills is completely fine when tests and invariants suffice.
+5. **Deterministic evals & native linters over prose:** Never repeat a correction in prose if a higher layer can enforce it: architecture/types → native compiler & linter flags (Rust `[lints.rust] dead_code = "deny"`, TypeScript `noUnusedLocals` / `noUnusedParameters`, Python `ruff`, Swift compiler warnings) → fast pre-push hooks → domain `check-invariants.py` with negative-control `--self-test` → real end-to-end eval suites. Enable GitHub Secret Scanning & Push Protection on public repos instead of maintaining custom global git-hook templates.
+6. **Code = truth, Markdown = navigation:** Put volatile details, constants, and `INVARIANT:`/`WHY:` tags in code and tests. Keep settled architectural choices + rejected alternatives in one append-only root `DECISIONS.md`. Track tasks in GitHub Issues, not `TODO.md` or sprawling `docs/` trees.
+7. **Strict OSS vs. private boundary:** Keep personal hostnames, LAN IPs, multi-machine routing, and personal context strictly out of OSS repositories (use RFC 5737 `192.0.2.x` / `*.example` placeholders).
 
-## Where agent-facing docs go (global vs. project)
+## Curated skills & playbooks (cherry-pick, don't hoard)
 
-| Scope | Path | Role & Budget |
-|---|---|---|
-| Global shared | [`AGENTS.md`](AGENTS.md) | Always-loaded shared rules (`<= 4 KB`) |
-| Global personal | `~/.agents/local/AGENTS.local.md` | Gitignored personal rules merged by `sync.sh --apply` ([`local.example/`](local.example/)) |
-| Global guards/PII | `~/.agents/local/guard.json` · `pii.json` | Gitignored org/host/PII overrides ([`local.example/`](local.example/)) |
-| Global skills | [`skills/`](skills/) · `~/.agents/local/skills/` | Core skills (`<= 1,800` est. tok) + gitignored private skills |
-| Project rules | `<repo>/AGENTS.md` · `<repo>/CLAUDE.md` | Project commands/rules (`<= 40L` T2/3, `<= 80L` T1); `CLAUDE.md` contains `@AGENTS.md` |
-| Project memory | `<repo>/DECISIONS.md` · `.agents/contract.toml` | Append-only why + rejected (`<= 20 KB`) and repo gate contract |
-| Project skills | `<repo>/.agents/skills/<name>/SKILL.md` | Repeatable project ops + `references/` raw facts (never bare root `skills/`) |
-| Code & nav | 3–8L module doc-headers · nested `README.md` | Code-as-Truth (`INVARIANT:`/`WHY:` tags) + thin component nav (`<= 60L`) |
-| Project gates | `<repo>/scripts/check-invariants.py` | Repo invariants (`--json`, `--scope`, `--self-test`) + stamped `check-docs.sh` / `check-private.sh` / `check-dead-code.sh` |
+Every file below grew out of real project friction. **Do not install all of them globally.** Read what fits a problem you actually have, adapt it into the relevant repo's `.agents/skills/`, or point your agent at a playbook on demand.
 
-## Start or convert a project (`aos`)
+### Engineering craft & verification (`skills/`)
 
-```sh
-~/.agents/bin/aos new ~/Code/my-app --tier 2 --visibility private   # Day-0 repo green on commit #1
-~/.agents/bin/aos adopt ~/Code/legacy-repo --tier 2 --json          # non-destructive scaffold + triage JSON
-~/.agents/bin/aos doctor ~/Code/legacy-repo --run-invariants        # audit contract, hooks, probes & invariants
-~/.agents/bin/aos gates sync --all                                  # sync stamped check-docs.sh / check-private.sh / check-dead-code.sh
-```
-
-- Resolve `adopt` triage items via [`skills/repo-knowledge-stack/SKILL.md`](skills/repo-knowledge-stack/SKILL.md) (5-bucket placement; no shadow `docs/`/`specs/`/`notes/` or root `TODO.md`).
-- Live-synced forks set `mode = "fork"` + `upstream_ref` in `.agents/contract.toml` for delta-only gates. Run `~/.agents/bin/aos --help` for full CLI flags.
-
-## What `sync.sh` links
-
-When `~/.agents/local/AGENTS.local.md` exists, `sync.sh --apply` builds `.generated/AGENTS.effective.md` (`AGENTS.md` + `local/AGENTS.local.md`) and points every harness to it; otherwise harnesses link directly to `~/.agents/AGENTS.md`.
-
-| Harness / Layer | Target Path | Linked Source (`sync.sh --apply`) |
-|---|---|---|
-| **Codex CLI** | `~/.codex/{AGENTS.md,hooks.json,rules/default.rules}` | `AGENTS.md` (or effective), `hooks/codex-hooks.json`, `hooks/codex-default.rules` |
-| **Codex CLI** | `~/.agents/skills/<local-name>` *(native dir)* | `~/.agents/local/skills/<local-name>` (auto-excluded in `.git/info/exclude`) |
-| **Antigravity (AGY)** | `~/.gemini/{GEMINI.md,config/{AGENTS.md,skills/*,hooks.json}}` | Effective `AGENTS.md`, one-by-one core + local skills, `hooks/agy-hooks.json` |
-| **T3 Code AGY** | `<profile>/{GEMINI.md,config/{AGENTS.md,skills,hooks.json}}` | Symlinked to `~/.gemini/*` (respects `skills.json`; clean text-gen profiles skip hooks) |
-| **Claude Code** | `~/.claude/{CLAUDE.md,skills/*,settings.json}` | Effective `AGENTS.md`, one-by-one skills, merged `hooks/claude-settings.json` |
-| **Git hooks** | `git config --global init.templateDir` + `~/.agents/.git/hooks/` | `~/.agents/scripts/git-template` (`pre-commit` secret/PII + `pre-push`) |
-
-## Repository map
-
-| Path | Role |
+| Skill | When to cherry-pick or invoke |
 |---|---|
-| [`AGENTS.md`](AGENTS.md) | Shared always-loaded global rules (`<= 4,096 B`) |
-| [`skills/`](skills/) | Core engineering skills always indexed across harnesses (`<= 1,800` est. tokens) |
-| [`playbooks/`](playbooks/) | On-demand domain & platform playbooks loaded by path (zero always-loaded index cost) |
-| [`hooks/`](hooks/) | Deterministic PreToolUse command/resource guard (`guard-command.py`) & Stop syntax + dead-code hook |
-| [`sync.sh`](sync.sh) | Single installer (`--apply`) and verifier (`--check`, `--repo-only`, `--home-only`) |
-| [`bin/aos`](bin/aos) | Repo contract tools: `doctor`, `gates sync`, `new`, `adopt` |
-| [`local.example/`](local.example/) | Templates for gitignored personal overlays (`AGENTS.local.md`, `guard.json`, `pii.json`, `skills/`) |
-| [`DECISIONS.md`](DECISIONS.md) | Architectural rationale and rejected options (`<= 20,480 B`) |
+| [`eval-driven-qa`](skills/eval-driven-qa/SKILL.md) | Designing deterministic evals, Red-Green-Refactor TDD, negative-control `--self-test` suites, hillclimb loops, and fresh-proof verification gates |
+| [`never-repeat`](skills/never-repeat/SKILL.md) | Turning a repeated mistake into a permanent check (Architecture → Types/Lint → Test → Prose last) and proving the check fails on a real violation |
+| [`adversarial-review`](skills/adversarial-review/SKILL.md) | Proof-only diff interrogation, two-stage review (spec then quality) with `R<=2` cap, deep PR call-path audits, anti-sycophancy review reception, and anti-slop prose cleanup |
+| [`deep-frame`](skills/deep-frame/SKILL.md) | Sharpening ambiguous/ambitious prompts, design-tree grilling, vertical tracer-bullet slicing, and API shaping before writing code |
+| [`codebase-deepen`](skills/codebase-deepen/SKILL.md) | Refactoring shallow modules and git hotspots into deep modules (Ousterhout vocabulary, deletion test, domain seams) |
+| [`repo-knowledge-stack`](skills/repo-knowledge-stack/SKILL.md) | Migrating bloated `docs/` trees to Code-as-Truth (5-bucket placement, thin `AGENTS.md`, `DECISIONS.md`, optional standalone [`check-private.sh`](skills/repo-knowledge-stack/scripts/check-private.sh)) |
+| [`security-hardening-review`](skills/security-hardening-review/SKILL.md) | 5-layer defense-in-depth checklist for local services, web apps, MCP servers, plugins, and CLIs |
+| [`after-action-review`](skills/after-action-review/SKILL.md) | Post-milestone capture triage (skip by default, or route durable facts to `DECISIONS.md`, `references/`, checks, or issues—never standalone AAR files) |
+| [`fast-backup`](skills/fast-backup/SKILL.md) | Logical commit-and-push discipline, briefing-style PRs, skeptical CI/review babysitting, and post-ship changelog sync |
+| [`multi-agent-orchestration`](skills/multi-agent-orchestration/SKILL.md) | Parallel worktree lanes, narrow single-initiative threads, `R<=2` review cap, 3-min stuck-delegate failover, arena bakeoffs, and safe worktree cleanup |
+| [`orchestrate`](skills/orchestrate/SKILL.md) | Consolidating multi-session branches and live field feedback onto one clean `main` |
+| [`overnight-orchestration`](skills/overnight-orchestration/SKILL.md) | Unattended multi-session supervision with `0 dB` night safety and [`watch-host.py`](skills/overnight-orchestration/watch-host.py) resource checks |
+| [`hype-or-ripe`](skills/hype-or-ripe/SKILL.md) | Auditing dev hype against primary repos/code (`Ripe` / `Partial` / `Watch` / `Hype`) + least-privilege X Bookmarks triage ([`x-bookmarks.py`](skills/hype-or-ripe/scripts/x-bookmarks.py)) |
 
-### On-demand playbooks (`playbooks/`)
+### Domain & platform playbooks (`playbooks/`)
 
-- [`playbooks/agent-text-ablation/SKILL.md`](playbooks/agent-text-ablation/SKILL.md) — audit, TDD-test, and ablate agent docs/skills
-- [`playbooks/apple-shortcuts/SKILL.md`](playbooks/apple-shortcuts/SKILL.md) — compose, sign, and validate `.shortcut` binary plists
-- [`playbooks/browser-ops/SKILL.md`](playbooks/browser-ops/SKILL.md) — Chrome profiles, Safari bookmark migration, favicons, managed policies
-- [`playbooks/cli-design/SKILL.md`](playbooks/cli-design/SKILL.md) — human-first, agent-friendly CLI UX (`clig.dev` rubric)
-- [`playbooks/context-brief/SKILL.md`](playbooks/context-brief/SKILL.md) — read-only `/how`, `/teach`, `/why`, `/recall`, `/ketchup` catch-ups
-- [`playbooks/gemini-billing-recovery/SKILL.md`](playbooks/gemini-billing-recovery/SKILL.md) — recover Gemini API / AI Studio HTTP 402 & Cloud Prepay issues
-- [`playbooks/ios-native-craft/SKILL.md`](playbooks/ios-native-craft/SKILL.md) — native Swift/SwiftUI iOS & watchOS apps, Liquid Glass, Widgets, Watch, xcodegen
-- [`playbooks/rules-of-power/SKILL.md`](playbooks/rules-of-power/SKILL.md) — 48 Laws strategic lens for external/social/negotiation comms
+| Playbook | When to use |
+|---|---|
+| [`ios-native-craft`](playbooks/ios-native-craft/SKILL.md) | Native Swift 6 / SwiftUI iOS & watchOS apps, Liquid Glass, Widgets, Watch, Apple Health kernel, `xcodegen`, and Wi-Fi `devicectl` deploys |
+| [`cli-design`](playbooks/cli-design/SKILL.md) | Human-first, agent-friendly CLI UX (`--json`, exit codes, TTY hygiene, `clig.dev` rubric) |
+| [`apple-shortcuts`](playbooks/apple-shortcuts/SKILL.md) | Composing, signing, and validating Apple `.shortcut` binary plists |
+| [`browser-ops`](playbooks/browser-ops/SKILL.md) | Chrome profiles, Safari bookmark migration, favicons, and managed browser policies |
+| [`context-brief`](playbooks/context-brief/SKILL.md) | Read-only `/how`, `/teach`, `/why`, `/recall`, and `/ketchup` codebase/session catch-ups |
+| [`agent-text-ablation`](playbooks/agent-text-ablation/SKILL.md) | Pressure-testing and ablating agent instructions/skills via blinded 3-arm evals |
+| [`gemini-billing-recovery`](playbooks/gemini-billing-recovery/SKILL.md) | Diagnosing and recovering Gemini API / AI Studio HTTP 402 & Cloud billing issues |
+| [`rules-of-power`](playbooks/rules-of-power/SKILL.md) | Strategic 48-Laws framing lens for external communications and negotiations (non-coding) |
 
-## Private `local/` overlay & updates
+## Upgrading from v1
 
-Gitignored in `.gitignore`: `/local`, `/.generated/`, `/.local-skill-links`, `/reports/`. Copy templates from [`local.example/`](local.example/) (see [`local.example/skills/README.md`](local.example/skills/README.md)) or symlink a private ops checkout, then run `~/.agents/sync.sh --apply`:
+Previously installed Agent OS v1 (`sync.sh`, `bin/aos`, global hooks in `~/.agents`)?
 
-```sh
-ln -s ~/Code/my-private-ops/agent-os-local ~/.agents/local && ~/.agents/sync.sh --apply
-git -C ~/.agents pull --ff-only && ~/.agents/sync.sh --apply   # update any host
-```
-
-App-installed skills symlinked into `~/.agents/skills/<name>`: add `/skills/<name>` to `~/.agents/.git/info/exclude` (never tracked `.gitignore`) and run `~/.agents/sync.sh --apply`.
+- **To stay on v1:** `git -C ~/.agents checkout v1-control-plane` (frozen tag preserving the full legacy control plane).
+- **To migrate cleanly to zero-global vanilla:** **Unhook every harness BEFORE deleting `~/.agents`**—if `~/.claude/settings.json`, `~/.codex/hooks.json`, or `~/.gemini/config/hooks.json` still reference a deleted `guard-command.py`, shell tool calls will fail with exit code 2:
+  1. Remove the `hooks` entry from `~/.claude/settings.json` and remove `~/.claude/CLAUDE.md` + `~/.agents`-pointed symlinks in `~/.claude/skills/`.
+  2. Remove `~/.codex/{AGENTS.md,hooks.json,rules/default.rules}` and `~/.gemini/{GEMINI.md,config/{AGENTS.md,hooks.json}}` + `~/.agents`-pointed skill symlinks (plus `~/.t3/userdata/providers/antigravity/*/{GEMINI.md,config/{AGENTS.md,hooks.json}}` if using T3 Code).
+  3. Run `git config --global --unset init.templatedir` and remove legacy `.git/hooks/{pre-commit,pre-push}` pointing at `.agents/scripts/` in existing clones.
+  4. Delete `~/.agents`.

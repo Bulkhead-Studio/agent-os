@@ -659,7 +659,7 @@ def cmd_status(token_path: pathlib.Path) -> dict[str, Any]:
             "folders_enabled": False,
             "scopes": [],
             "token_file": str(token_path),
-            "hint": "Run 'python3 ~/.agents/skills/hype-or-ripe/scripts/x-bookmarks.py auth' in your own Terminal.",
+            "hint": "Run 'python3 scripts/x-bookmarks.py auth' in your own Terminal.",
         }
     expires_at = float(bundle.get("expires_at") or 0)
     scopes = list(bundle.get("scopes") or [])

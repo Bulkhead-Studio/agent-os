@@ -162,7 +162,7 @@ def parse_linux_meminfo(raw: str) -> tuple[float | None, float | None, float | N
 
 
 def parse_running_workload_containers(raw: str) -> int:
-    """Count running Apple workload containers, excluding buildkit (matches guard-command.py)."""
+    """Count running Apple workload containers, excluding buildkit."""
     count = 0
     for line in raw.splitlines()[1:]:
         low = line.strip().lower()

@@ -52,12 +52,12 @@ Guide users through the lowest-privilege tier they need. **Never weaken code bou
 2. **Choose storage rung:**
    - **Rung 1 · Standard workstation (5 min):** User opens their own Terminal (never agent chat) and runs:
      ```sh
-     python3 ~/.agents/skills/hype-or-ripe/scripts/x-bookmarks.py auth                 # Tier 1 read-only
-     python3 ~/.agents/skills/hype-or-ripe/scripts/x-bookmarks.py auth --with-folders  # Tier 2 folders
+     python3 <skill-dir>/scripts/x-bookmarks.py auth                 # Tier 1 read-only
+     python3 <skill-dir>/scripts/x-bookmarks.py auth --with-folders  # Tier 2 folders
      ```
-     Tokens save atomically (`0600`, `flock`-locked 2h refresh rotation) to `~/.config/hype-or-ripe/x-oauth-token.json` (outside Git; Agent OS `guard-command.py` blocks stdout reads of `*oauth-token.json`).
+     Tokens save atomically (`0600`, `flock`-locked 2h refresh rotation) to `~/.config/hype-or-ripe/x-oauth-token.json` (outside Git; never print or expose `*oauth-token.json` in agent output).
    - **Rung 2 · Hardened unattended cron (recommended for scheduled jobs):** Install a root-owned copy at `/usr/local/libexec/x-bookmarks/x-bookmarks.py` plus a 2-line root-owned wrapper `/usr/local/libexec/x-bookmarks/run` that executes `exec /usr/bin/python3 -I /usr/local/libexec/x-bookmarks/x-bookmarks.py --no-auth --token-file /var/db/x-bookmarks/x-oauth-token.json "$@"` as dedicated user `_xbookmarks` (`0700` dir `/var/db/x-bookmarks/`). Pin `sudoers` to **only** that wrapper with `Defaults!<ALIAS> env_reset, always_set_home, !setenv, secure_path="/usr/bin:/bin"`. (`--no-auth` blocks `auth`, `--self-test`, and duplicate `--token-file` overrides, and `-I` + `always_set_home` block `USER_SITE` `.pth` injection—so agents can never read the refresh token.)
-3. **Verify:** Run `python3 ~/.agents/skills/hype-or-ripe/scripts/x-bookmarks.py status` (confirm `configured: true`, zero tokens printed) and `--self-test` for offline security checks.
+3. **Verify:** Run `python3 <skill-dir>/scripts/x-bookmarks.py status` (confirm `configured: true`, zero tokens printed) and `--self-test` for offline security checks.
 
 ### Hard Security Rules (Never Violate)
 - **Never** ask the user to paste Client Secrets, Bearer/Refresh tokens, or `?code=...` redirect URLs into chat.

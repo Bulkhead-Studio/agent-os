@@ -24,8 +24,8 @@ Run this triage automatically on every AAR—never wait for the user to ask whet
 - **Canonical No-Doc routing** ([Repo Knowledge Stack](../repo-knowledge-stack/SKILL.md)): Route surviving items directly into existing canonical buckets—**never** create standalone session-summary, experiment, narrative AAR, `docs/aar-*.md`, or `docs/handoff.md` files:
   - **Settled/rejected choices** (architectural or out-of-Git host/infra changes: OS firewall rules, hardware placement, retired gear) → append to root `DECISIONS.md` with rejected options (*Status, Context, Decision, Consequences, Evidence*; `docs/adr/` only when a legacy repo mandates it).
   - **Non-inferable empirical facts** (hardware/network/inventory quirks code cannot express) → code-adjacent table/comment first, or update the owning skill's `.agents/skills/<domain>/references/<subject>.md` table in place (dated raw observations only).
-  - **Repeatable multi-step procedures** → `.agents/skills/<name>/SKILL.md` (project) or `~/.agents/skills/<name>/SKILL.md` (global).
-  - **Recurring failures** → escalate via [Never Repeat](../never-repeat/SKILL.md) (Architecture → Types/Lint naming the fix → Behavioral test → Prose last), not `AGENTS.md` bloat. Keep repo `AGENTS.md` within `.agents/contract.toml` cap (non-inferable repo invariants/landmines only; personal habits stay in `~/.agents/`).
+  - **Repeatable multi-step procedures** → `.agents/skills/<name>/SKILL.md` inside the owning repository (only rarely in a personal non-code workspace).
+  - **Recurring failures** → escalate via [Never Repeat](../never-repeat/SKILL.md) (Architecture → Types/Lint naming the fix → Behavioral test → Prose last), not `AGENTS.md` bloat. Keep repo `AGENTS.md` terse (`<= 40L`, non-inferable repo invariants/landmines only; zero private/personal context in OSS repos).
   - **Open follow-ups (zero unowned items)** → fix now, file a scoped GitHub Issue/Milestone (**verify repo/org scope—never cross personal, OSS, and work orgs**; zero private paths/IPs/hostnames), or explicitly hand off to an owning thread/session.
 - **Transcript-slice mining (zero separate vault debt):** Periodically—or after a bumpy session—scan recent workspace-scoped transcripts in parallel slices via fast subagents (never cross workspace boundaries) for repeated corrections, missed checks, or untriggered skills. Elevate only patterns in `>= 2` slices into **Accepted** (problem, proposal, target), **Rejected** (reason), and **Backlog** (enforceable checks).
 
@@ -38,7 +38,7 @@ Run this triage automatically on every AAR—never wait for the user to ask whet
 - Coordinate with sibling session owners before merging or removing their branches.
 - **Sibling-safe commits:** When sharing `main` with active sibling threads or dirty sibling edits, stage/commit only this session's files/hunks (`git add <paths>` / `git add -p`)—never sweep, reset, or revert sibling working-tree edits.
 - Merge unique valuable commits into `main`, remove stale worktrees, and delete merged local/remote feature branches.
-- Run repo hygiene, privacy (`check-private.sh`), doc (`check-docs.sh`), and test gates.
+- Run repo hygiene, privacy (`check-private.sh` where present), invariants, and test gates.
 - Push clean `main` to private `origin` (create a private GitHub repo if missing; preserve `upstream`). When replacing a pre-scrub repo via fresh-repo swap instead of force-pushing, migrate labels, milestones, sequential issues, Project links, **and collaborators/pending invitations** (revoke stale invites on the archived repo).
 
 ## 5. Deliver Final AAR (In-Chat / PR Only) & Self-Settle

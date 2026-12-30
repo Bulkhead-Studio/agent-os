@@ -19,10 +19,9 @@ Aggregate working-tree changes into **logical commits**, gate with **secret-scan
 
 **Procedure:**
 1. Inventory once from repo root (`git status`, `git diff --stat`, `git log --oneline -8`).
-2. Gate with `~/.agents/scripts/secret-scan.sh` and `python3 ~/.agents/scripts/pii-scan.py`.
+2. Run the repo's privacy/secret gate (`./scripts/check-private.sh` or `gitleaks` if present; rely on GitHub Secret Push Protection on public repos).
 3. Stage logical groups by intent (`feat`/`fix`/`docs`/`chore`), verify `--staged` + `git diff --check`, and commit each group.
-4. Run `~/.agents/scripts/secret-scan.sh --history` and `git push -u origin HEAD`.
-5. Report commit SHAs and gate results.
+4. Push cleanly (`git push -u origin HEAD`) and report commit SHAs and gate results.
 
 ## 2. Opening a PR
 - Work from a clean branch/worktree off trunk with unrelated edits excluded and small, ordered, landable commits. Confirm every subagent holding the worktree is stopped before committing or opening.

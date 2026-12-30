@@ -23,7 +23,7 @@ Treat discipline skills like production code (`RED → GREEN → REFACTOR`):
 
 ## 3. Inventory, Skill Prompt-Budget Audit & Executable Enforcement (`skill-cleaner`)
 - Enumerate every tracked Markdown, rule, and skill file (`git ls-files`) with exact byte and line counts.
-- **Skill prompt-budget audit:** Measure the exact model-visible skill index cost (`ceil(utf8_bytes / 4)` tokens vs harness budget, e.g., Codex's 2% context cap), flag overlong descriptions, detect duplicate skill names/bodies across roots/plugins, and identify unused skills from actual transcript reads before deleting or merging. Run `python3 ~/.agents/scripts/check-invariants.py --scope skill-budget` where available.
+- **Skill prompt-budget audit:** Measure the exact model-visible skill index cost (`ceil(utf8_bytes / 4)` tokens vs harness budget, e.g., Codex's 2% context cap), flag overlong descriptions, detect duplicate skill names/bodies across roots/plugins, and identify unused skills from actual transcript reads before deleting or merging.
 - Classify every claim into (1) **Restates code/types** → delete, (2) **Mechanically enforceable** → convert to linter/type/test with `--self-test` negative controls and delete prose (`ENFORCED_BASE`), or (3) **Irreducible judgment call** → candidate for ablation. Preserve load-bearing pillars (`README.md`, thin `AGENTS.md`, `DECISIONS.md`, legal notices) and inspect all code/CI consumers first. Avoid regex blind spots in linters (strip comments and scoped test blocks properly).
 
 ## 4. Pre-Registered Blinded Ablation Eval

@@ -14,7 +14,7 @@ Run after shipping a milestone, deployment, sprint, or ops/hardware session. Hig
 
 ## 1. Audit State, Sibling Sessions & Disk
 - Inspect git across every touched repo: `git status -sb`, `git branch -a`, `git worktree list`, `git remote -v`, `git log --graph --oneline --all -n 25`.
-- Check active sibling threads (`t3_thread_list` + `t3_thread_read`) to confirm branch, worktree, and untracked directory ownership before modifying or deleting anything.
+- Check active sibling sessions (e.g., `t3_thread_list` + `t3_thread_read` in T3 Code, or active worktree/session lists in your harness) to confirm branch, worktree, and untracked directory ownership before modifying or deleting anything.
 - Measure build and cache disk usage: `du -sh out/* target* .cache/* 2>/dev/null || true`.
 
 ## 2. No-Doc / Code-as-Truth Capture Triage (Default Gate)
@@ -32,14 +32,14 @@ Run this triage automatically on every AAR—never wait for the user to ask whet
 ## 3. Clean Up Scratch & Tear Down Agents
 - Prune superseded staging dirs, duplicate target caches, and stale multi-GB debug caches.
 - **Never delete** verified device backups, rollback archives, or live runtime configs; keep actively reused warm caches (e.g., active Cargo registry + release target).
-- **AGY teardown:** Terminate finished subagents (`manage_subagents(kill_all)`) and verify `manage_task(list)` has 0 unintended active tasks.
+- **Subagent & background-task teardown:** Terminate finished subagents and confirm zero unintended background tasks remain running (e.g., in Antigravity: `manage_subagents(kill_all)` and `manage_task(list)`).
 
 ## 4. Clean Git, Gates & Private Backup
 - Coordinate with sibling session owners before merging or removing their branches.
 - **Sibling-safe commits:** When sharing `main` with active sibling threads or dirty sibling edits, stage/commit only this session's files/hunks (`git add <paths>` / `git add -p`)—never sweep, reset, or revert sibling working-tree edits.
 - Merge unique valuable commits into `main`, remove stale worktrees, and delete merged local/remote feature branches.
 - Run repo hygiene, privacy (`check-private.sh` where present), invariants, and test gates.
-- Push clean `main` to private `origin` (create a private GitHub repo if missing; preserve `upstream`). When replacing a pre-scrub repo via fresh-repo swap instead of force-pushing, migrate labels, milestones, sequential issues, Project links, **and collaborators/pending invitations** (revoke stale invites on the archived repo).
+- Push clean `main` to the existing `origin` remote (preserve `upstream`; ask before creating a new repo). When replacing a pre-scrub repo via fresh-repo swap instead of force-pushing, migrate labels, milestones, sequential issues, Project links, **and collaborators/pending invitations** (revoke stale invites on the archived repo).
 
 ## 5. Deliver Final AAR (In-Chat / PR Only) & Self-Settle
 - Deliver the AAR **in the final reply, PR body, or release notes**—never as a standalone Markdown file.
@@ -50,4 +50,4 @@ Run this triage automatically on every AAR—never wait for the user to ask whet
   4. **What Worked Well** (3–5 bullets) & **What Didn't Work** (`failure -> root cause -> fix`).
   5. **Open Follow-ups**: each item mapped to its immediate fix, scoped issue URL, or owning thread.
   6. **Hygiene & Backup**: disk freed, verified remote backup URLs/commits, and `git status` state on `main`.
-- **Self-settle:** If AAR completed cleanly and no actionable follow-ups require the user's attention, settle this thread (`t3_thread_organize(action: "settle")`) at turn end.
+- **Self-settle (if supported by your harness):** If the AAR completed cleanly and no actionable follow-ups require the user's attention, settle or close this session at turn end (e.g., `t3_thread_organize(action: "settle")` in T3 Code).

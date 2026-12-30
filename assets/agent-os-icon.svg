@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="aos-icon-title">
   <title id="aos-icon-title">Agent OS</title>
-  <!-- One core (~/.agents), three harnesses around it. Edge stroke keeps the tile visible on dark UI. -->
+  <!-- Repo-first core surrounded by modular cherry-picked skills. Edge stroke keeps the tile visible on dark UI. -->
   <rect x="4" y="4" width="504" height="504" rx="114" fill="#0e1118" stroke="#2b3240" stroke-width="8"/>
   <g fill="none" stroke-width="62">
     <path d="M274.8 103.1A154 154 0 0 1 397.8 316.2" stroke="#6ec49c"/>

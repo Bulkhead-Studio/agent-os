@@ -53,15 +53,11 @@ These practices come from running multi-machine, multi-harness setups (Claude Co
 When asked to start or bootstrap a new repository using this standard, set up the following on commit #1—no global install, no copied generic gate scripts:
 
 1. **Root files (minimal & self-contained):**
-   - `README.md` — opens with the Bulkhead Studio header, followed by a concise pitch, how to run/verify, and links to code/decisions:
-     - **Hero banner SVG:** centered `<p align="center"><img src="assets/<repo>-banner.svg" width="820" ... /></p>` — `1280×320` dark+light-theme-safe card (`rx="18"`, `#171b24` → `#08090d` radial surface, `#252a35` 1px stroke, `#f2ede4` display wordmark + `#8b877f` whisper subtitle on left, geometric mark + subtle accent aura on right; see [`assets/agent-os-banner.svg`](assets/agent-os-banner.svg)).
-     - **Native project SVG icon (for T3 Code):** commit `assets/icon.svg` (or `assets/<repo>-icon.svg`) — a `512×512` rounded tile (`rx="114"`, `fill="#0e1118"`, `stroke="#2b3240" stroke-width="8"`) with a bold geometric mark readable at 24–32 px using Bulkhead tokens `#f2ede4` / `#3f9972` / one repo accent (see [`assets/agent-os-icon.svg`](assets/agent-os-icon.svg)). When registering the repo in T3 Code, set `faviconPath` to that SVG and leave `projectIcon` unset/`null` — never set a Lucide, emoji, or monogram `projectIcon` (T3 renders `projectIcon` over `faviconPath`, and mobile falls back to a plain monogram when a Lucide icon isn't supported).
-     - **Badge strip:** centered `<p align="center">` `img.shields.io` flat-square badges (`style=flat-square&labelColor=101116`, Bulkhead tokens `#efe9df` / `#3f9972` / one repo accent) linking to CI/checks, `DECISIONS.md`, `SECURITY.md`, and `LICENSE`.
-   - `AGENTS.md` (`<= 40` lines) — only non-discoverable build/test/verify commands, hard domain invariants/landmines, and this methodology line:
-     > Follow BPINP (Best Part Is No Part) — keep changes clean and minimal, and research SOTA / existing solutions outside the repo before reinventing the wheel.
+   - `README.md` — concise pitch, how to run/verify, and links to code and decisions (optional: banner, icon, and linked badges in your own brand; see [`assets/agent-os-banner.svg`](assets/agent-os-banner.svg) and [`assets/agent-os-icon.svg`](assets/agent-os-icon.svg) as examples).
+   - `AGENTS.md` (`<= 40` lines) — only non-discoverable build/test/verify commands, hard domain invariants/landmines, and optionally a short methodology line (for example: *Follow BPINP (Best Part Is No Part) — keep changes clean and minimal, and research SOTA / existing solutions outside the repo before reinventing the wheel*).
    - `CLAUDE.md` — exact one-line pointer: `@AGENTS.md`
    - `DECISIONS.md` — record stack/architecture choice #1 (Rebuild vs. Reuse + SOTA comparison + rejected options).
-   - `SECURITY.md` + `LICENSE` (for public/OSS repos) — choose the most permissive license allowed by dependencies and design: **default to MIT**, favor permissive dependencies to keep it viable, and only step up (e.g., Apache-2.0 / GPL) when a dependency or explicit design requires it.
+   - `SECURITY.md` + `LICENSE` (for public/OSS repos) — ask the owner which license fits the project and its dependencies; MIT is a common permissive default when no dependency or design requires Apache-2.0, GPL, or another license.
 2. **Native dead-code & lint enforcement (choose the repo's ecosystem):**
    - **Rust (`Cargo.toml`):** `[lints.rust]` → `dead_code = "deny"`, `unused_imports = "deny"`, `unused_variables = "deny"`.
    - **TypeScript (`tsconfig.json`):** `"strict": true`, `"noUnusedLocals": true`, `"noUnusedParameters": true`.
@@ -70,9 +66,9 @@ When asked to start or bootstrap a new repository using this standard, set up th
 3. **Domain invariants & privacy:**
    - Add a focused `scripts/check-invariants.py` (with `--self-test` negative controls proving each rule catches a synthetic violation) as soon as the repo has real structural or safety invariants to protect.
    - For **public repos**, ensure GitHub Secret Scanning & Push Protection are enabled (org-wide or per-repo), and optionally copy standalone [`skills/repo-knowledge-stack/scripts/check-private.sh`](skills/repo-knowledge-stack/scripts/check-private.sh) for local leak/PII checks.
-4. **Solo Git workflow & Shift-Left local gate:**
-   - **Direct linear `main` by default (no PR theater or merge commits):** Default solo repos to local work directly on `main` (`merge.ff = only`, `fetch.prune = true`, GitHub `delete_branch_on_merge = true`; in T3 Code: `defaultThreadEnvMode: "local"`, `autoPull: true`, `faviconPath: "<repo>/assets/icon.svg"`, and `projectIcon: null`). Reserve **ephemeral worktrees** strictly for true concurrent multi-agent waves/delegates, where one coordinator cherry-picks verified commits linearly onto `main`, runs gates, pushes, and immediately removes the worktrees.
-   - **Fast Shift-Left local gate (`.githooks/pre-push`):** Track a `<10s` `.githooks/pre-push` (fast invariants / `check-private` / typecheck—never multi-minute suites), wired via `core.hooksPath = .githooks` (and `package.json` `prepare` in JS/TS repos) instead of slow PR CI gates, paired with one concise `Git:` line in `AGENTS.md` (strict direct-on-`main` vs. direct + ephemeral concurrent worktrees).
+4. **Git workflow & Shift-Left local gate:**
+   - **Branch policy:** Follow the repo's existing branch and PR policy. For solo repos where PR overhead adds little value, an optional workflow is direct linear commits on `main` (`merge.ff = only`, `fetch.prune = true`, GitHub `delete_branch_on_merge = true`), reserving **ephemeral worktrees** strictly for concurrent multi-agent waves/delegates where one coordinator cherry-picks verified commits linearly onto `main`, runs gates, pushes, and immediately removes the worktrees.
+   - **Fast Shift-Left local gate (`.githooks/pre-push`):** Optionally track a `<10s` `.githooks/pre-push` (fast invariants / `check-private` / typecheck—never multi-minute suites), wired via `core.hooksPath = .githooks` (and `package.json` `prepare` in JS/TS repos), paired with one concise `Git:` line in `AGENTS.md` documenting the repo's chosen branch workflow.
 5. **Skills (only when earned):**
    - Start with `0` repo skills unless a genuinely multi-step workflow already exists. When adding any skill under `.agents/skills/<name>/SKILL.md`, commit `.claude/skills -> ../.agents/skills`.
 6. **OSS hygiene check:** Confirm zero personal hostnames, LAN IPs, private tool routing, or personal context entered the repo before the first push.
@@ -110,7 +106,6 @@ Every file below grew out of real project friction. **Do not install all of them
 | [`context-brief`](playbooks/context-brief/SKILL.md) | Read-only `/how`, `/teach`, `/why`, `/recall`, and `/ketchup` codebase/session catch-ups |
 | [`agent-text-ablation`](playbooks/agent-text-ablation/SKILL.md) | Pressure-testing and ablating agent instructions/skills via blinded 3-arm evals |
 | [`gemini-billing-recovery`](playbooks/gemini-billing-recovery/SKILL.md) | Diagnosing and recovering Gemini API / AI Studio HTTP 402 & Cloud billing issues |
-| [`rules-of-power`](playbooks/rules-of-power/SKILL.md) | Strategic 48-Laws framing lens for external communications and negotiations (non-coding) |
 
 ## Upgrading from v1
 

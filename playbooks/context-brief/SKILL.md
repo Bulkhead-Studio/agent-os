@@ -10,7 +10,7 @@ Strictly **read-only** comprehension and human-bandwidth modes—never edit code
 ## 1. Explain & Progressive Teaching (`/how` + `/teach`)
 - **Explore:** For simple questions, trace directly. For multi-file/multi-service subsystems, fan out 2–4 parallel read-only explorers across distinct angles and synthesize into *Overview, Key Concepts, How It Works, Where Things Live, Gotchas*. If critique is requested, use independent critics after explaining. Prefer distinct models and follow the [quota fallback](../../skills/multi-agent-orchestration/SKILL.md#quota-fallback) when needed.
 - **Teach cleanly:** Start with a 1–2 sentence plain definition tied to the live system; skip what the user plainly knows; no quizzes, pacing theater, or meta headers (*"the key insight"*).
-- **Progressive diagrams:** Never dump one giant all-at-once diagram for 3+ moving parts. Draw a short sequence adding one piece at a time (A→B, then redraw adding C, then add return/error edge). Use Mermaid for flows/structure and inline HTML visuals (`html_render`) for spatial comparisons or data.
+- **Progressive diagrams:** Never dump one giant all-at-once diagram for 3+ moving parts. Draw a short sequence adding one piece at a time (A→B, then redraw adding C, then add return/error edge). Use Mermaid for flows/structure and an inline visual if your harness supports it (e.g., `html_render` in T3 Code) for spatial comparisons or data.
 
 ## 2. Historical Record Archaeology (`/why`)
 Answer *"why was this built this way?"* from the **historical record**, not guesses from current code:

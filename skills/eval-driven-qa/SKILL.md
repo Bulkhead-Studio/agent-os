@@ -8,7 +8,7 @@ description: Iron-law fresh verification, strict Red-Green-Refactor TDD, regress
 Prove behavior with falsifiable evidence after the final edit. Never treat compilation, mocked passes, prose writeups, stale runs, or bounding-box checks alone as ship readiness.
 
 ## 0. Validation Loop First (Real-Surface Oracle)
-- **Plan validation alongside every implementation step:** Before writing code or deploying, name the **real consumer/target surface** (e.g., live `HMHomeManager`, real browser DOM/pixels, real OS/service consumer)—never stop at synthetic unit tests or wire-emitter logs alone.
+- **Plan validation alongside every implementation step:** Before writing code or deploying, name the **real consumer/target surface** (e.g., real browser DOM/pixels, real OS/service consumer, or—if applicable—live HomeKit `HMHomeManager`/hardware)—never stop at synthetic unit tests or wire-emitter logs alone.
 - **Emitted != Ingested:** Synthetic suites prove what your code *emitted*; a live read-only parity probe proves what the real consumer *ingested* (catching client caches, daemon metadata freezes, UI drops, and protocol drift).
 - **Close blind spots before tinkering:** If no automated probe exists for the real target surface, build or wire a read-only parity check into the repo's validation loop (`AGENTS.md` + `check-invariants.py --self-test` + project skill) **as Step 1**—or explicitly flag the blind spot before editing. Never rely on the user as a manual QA loop.
 
@@ -32,8 +32,8 @@ Prove behavior with falsifiable evidence after the final edit. Never treat compi
 
 ## 4. Two-Layer Verification, `0 dB` Silence & Post-Deploy Canary
 - Run fast headless unit/simulator/staging gates before live hardware or production targets.
-- Default hardware, voice, and media suites to digital audio zeroing + silent audio-tap capture (`0 dB` physical speaker output); allow physical sound only with explicit human opt-in outside quiet hours.
-- **Post-deploy canary (`canary`):** Launch is not complete at deploy exit code 0—watch post-deploy logs, error rates, health probes, enabled sidecar services (`NRestarts=0`), dynamic-link (`ldd`) cleanliness on auxiliary binaries, canonical file/lock ownership, and migrated config/prompt checksums, and verify rollback anchors immediately after rollout.
+- If applicable (hardware, voice, or media suites), default to digital audio zeroing + silent audio-tap capture (`0 dB` physical speaker output); allow physical sound only with explicit human opt-in outside quiet hours.
+- **Post-deploy canary (`canary`):** Launch is not complete at deploy exit code 0—watch post-deploy logs, error rates, health probes, and (where applicable) service restart counts, dynamic-link cleanliness on auxiliary binaries, canonical file/lock ownership, migrated config/prompt checksums, and rollback anchors immediately after rollout.
 
 ## 5. Visual Acceptance, Pixel Parity & Capture Hygiene
 - Drive varied multi-state inputs across every target viewport, orientation (e.g., portrait aspect ratios as well as landscape), theme, settled state, and mid-transition animation keyframe; inspect rendered pixels directly for alignment, clipping, crop/aspect distortion, contrast, and flicker.
@@ -43,7 +43,7 @@ Prove behavior with falsifiable evidence after the final edit. Never treat compi
 ## 6. Agentic & LLM Workflow Evals
 - Re-run whenever prompts, tool schemas, routing, or providers change: track false-accept rate (isolating high-confidence mistakes), gate wire byte/token budgets and `p95` latency, and verify deterministic fallback parity on primary failure/timeout.
 - Feed real production tool-response payloads and concurrent side-channel context (never hand-simplified stubs that strip fields production emits) into offline/live evals.
-- Preserve behavioral fence assertions during prompt compaction/ablation, and gate conciseness/unsolicited narration, wire ordering around tool turns, and out-of-scope language drift (including foreign proper nouns and noise traps) in live voice/agent scorecards.
+- Preserve behavioral fence assertions during prompt compaction/ablation, and—if applicable to voice or interactive agent scorecards—gate conciseness/unsolicited narration, wire ordering around tool turns, and out-of-scope language drift (including foreign proper nouns and noise traps).
 
 ## 7. 5-Rung Blast-Radius Proof Ladder
 When checking *"what could this diff break?"*, don't stop at grepping callers or a prose writeup. Find the **one load-bearing fact** safety depends on, look where grep stops (wire JSON, DB columns, teardown/microtasks, feature flags, pinned library source), and climb as far down as is cheap—stating where proof stopped:

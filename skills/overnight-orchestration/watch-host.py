@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Read-only PC & fleet resource watchdog for overnight-orchestration.
 
-Collects CPU load, memory/swap pressure, disk headroom, Apple workload container
-count (excluding buildkit), sanitized top CPU/RSS signatures, and runaway
-recursive/high-pressure worker storms locally (macOS/Linux) or over SSH
-(--ssh <host>).
+Collects CPU load, memory/swap pressure, disk headroom, optional Apple workload
+container count (excluding buildkit), sanitized top CPU/RSS signatures, and
+runaway recursive/high-pressure worker storms locally (macOS/Linux) or over SSH
+(--ssh <host>). Module-level threshold constants below are customizable defaults.
 
 Exit codes (priority: RED > PROBE_ERROR > YELLOW > GREEN):
   0 = GREEN       (normal headroom)
@@ -27,6 +27,7 @@ import sys
 import tempfile
 from typing import Any
 
+# Customizable default thresholds — tune to your host RAM, disk size, and build concurrency.
 YELLOW_LOAD_PER_CORE = 1.5
 RED_LOAD_PER_CORE = 3.0
 YELLOW_SWAP_GIB = 12.0
@@ -39,6 +40,7 @@ YELLOW_LINUX_MEM_AVAIL_MIB = 1536.0
 RED_LINUX_MEM_AVAIL_MIB = 768.0
 SMALL_HOST_RAM_GIB = 24.0
 
+# Customizable default runaway-process thresholds.
 RUNAWAY_CHAIN_DEPTH = 8
 RUNAWAY_DUP_COUNT = 12
 STORM_RED_RSS_MIB = 2048.0
@@ -541,9 +543,9 @@ def classify(snapshot: dict[str, Any]) -> tuple[str, list[str]]:
     containers = snapshot.get("running_containers")
     if isinstance(containers, int) and (ram_gib is None or ram_gib <= SMALL_HOST_RAM_GIB):
         if containers > 2:
-            bump(2, f"RED {containers} Apple workload containers running on <=24 GiB Mac (max 1)")
+            bump(2, f"RED {containers} Apple workload containers running on <={SMALL_HOST_RAM_GIB:.0f} GiB host (max 1)")
         elif containers > 1:
-            bump(1, f"YELLOW {containers} Apple workload containers running on <=24 GiB Mac (max 1)")
+            bump(1, f"YELLOW {containers} Apple workload containers running on <={SMALL_HOST_RAM_GIB:.0f} GiB host (max 1)")
 
     for flag in snapshot.get("runaway_trees") or []:
         if flag.get("kind") == "recursive_chain":

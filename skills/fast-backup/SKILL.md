@@ -1,21 +1,21 @@
 ---
 name: fast-backup
-description: Fast backup (no-confirm, no-stash commit+push with secret/PII gates), briefing-style PR opening, skeptical CI/review babysitting, and post-ship release-doc/changelog sync. Use when asked to fast backup, commit and push, ship, open or babysit a PR, or audit post-ship docs.
+description: Fast backup (opt-in no-confirm, no-stash commit+push with secret/PII gates), briefing-style PR opening, skeptical CI/review babysitting, and post-ship release-doc/changelog sync. Use when explicitly asked to fast backup, commit and push, ship, open or babysit a PR, or audit post-ship docs.
 ---
 
 # Fast Backup, PR Opening, Babysit & Post-Ship Doc Sync
 
 ## 1. Fast Backup (Commit & Push)
-Aggregate working-tree changes into **logical commits**, gate with **secret-scan + pii-scan**, and **push to origin** without asking for confirmation.
+When the user explicitly opts in (e.g., invokes `fast-backup` or asks to "commit and push" / "ship"), aggregate working-tree changes into **logical commits**, gate with **secret/PII checks**, and **push to origin**.
 
 **Hard rules:**
-1. **Never ask** — no confirmation, no file-inclusion menu. Run immediately.
+1. **Explicit opt-in, then no extra friction:** Only run an unprompted commit+push when the user explicitly asked for it; once invoked, do not stall with confirmation or file-inclusion menus.
 2. **Never stash** — no `git stash`, no WIP stash commits.
 3. **Never `--no-verify`**, never force-push `main`, never amend unless asked.
-4. **No AI attribution trailers:** Never append `Co-Authored-By: Claude/Codex` or `Generated with ...` footers to commits or PRs (preserve real human `Co-authored-by:` credit). Never leak internal/codename model IDs.
+4. **Attribution & metadata hygiene:** Follow the repository's policy on AI attribution trailers (preserve real human `Co-authored-by:` credit) and never leak internal/unreleased model codenames or private paths.
 5. **Omit failing paths:** If secret/PII scan flags a path, omit it, report it, and continue with the rest.
 6. **Ship vs. Release:** `"ship"` = grouped commits pushed to GitHub (`git push`). Tagging, GitHub Releases, or package publishes (`npm`/`cargo`/`brew`) require an explicit **`release` / `publish`** request.
-7. **Push is mandatory.**
+7. **Push is mandatory** once the fast-backup workflow is invoked (unless all candidate paths fail gates).
 
 **Procedure:**
 1. Inventory once from repo root (`git status`, `git diff --stat`, `git log --oneline -8`).

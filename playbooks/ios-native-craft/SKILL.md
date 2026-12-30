@@ -5,6 +5,8 @@ description: "Build and ship native Swift/SwiftUI iOS & watchOS apps (monorepo p
 
 # Native iOS & watchOS Craft
 
+> **Opinionated house style:** This playbook captures a strict, pure-Apple, zero-telemetry architecture (first-party Apple frameworks only, Apple Health as kernel, local-first privacy). Adapt or relax rules where your product legitimately needs third-party SDKs, cloud backends, or cross-platform code.
+
 Build Apple-native apps that feel unmistakably like first-party iOS—sharper, faster, and strictly private. Default to the latest installed Apple SDK capabilities, 0%-idle OS handoffs, and rapid on-device Wi-Fi iteration.
 
 ## 1. Pure Native, Apple Health Kernel & Zero Data Collection
@@ -21,7 +23,7 @@ Build Apple-native apps that feel unmistakably like first-party iOS—sharper, f
   - `tools/` — shared companion tool sources (e.g., local MCP workers bundled inside signed macOS companions).
   - `infra/` — shared XcodeGen + Wi-Fi `devicectl` + TestFlight pipeline script (`./infra/deploy-wifi.sh <app-dir> <scheme> [bundle-id] [--release] [--console] [--replace-duplicate]`).
   - `Config/Base.xcconfig` — shared Swift 6 / deployment / strict-concurrency defaults with `#include? "LocalSigning.xcconfig"` placed **last** (after any default `*_BUNDLE_ID_PREFIX` so local overrides win, while staying optional for CI/fresh clones), paired with gitignored `Config/LocalSigning.xcconfig` (`Config/LocalSigning.xcconfig.example` template only).
-- **Repo boundary:** Full-stack or multi-language appliances with tightly coupled daemons or incompatible licenses (e.g., GPL-3.0 + Rust daemon + companion iOS app) stay in their own repository—never merge them into a pure Apple monorepo.
+- **Repo boundary:** Multi-language systems with tightly coupled backends/daemons or incompatible licenses stay in their own repository—never merge them into a pure Apple monorepo.
 
 ## 3. Visual & UX Craft ("Native as Hell — Feels Like iOS, Only Special")
 - **Minimalist & icon-first:** Lead with SF Symbols, typographic hierarchy, tint, and motion. Cut walls of prose, onboarding carousels, marketing copy, and redundant banners—if an icon + metric communicates it, delete the prose.

@@ -28,7 +28,7 @@ Deepening pays off most where code actually changes:
 4. **Apply the Deletion Test:** Ask of any suspected shallow layer—*"would deleting or inlining this concentrate complexity cleanly, or just scatter it?"* Keep only candidates where collapsing concentrates complexity.
 
 ## 3. Present Candidates & Grill Before Refactoring
-- Present ranked deepening candidates (for 3+ options, render a compact inline visual via `html_render` or temp HTML report—never commit throwaway report files).
+- Present ranked deepening candidates (for 3+ options, render a compact inline visual if your harness supports it—e.g., `html_render` in T3 Code—or a Markdown table / temp HTML report; never commit throwaway report files).
 - Each candidate names: touched hotspot files, current shallow friction, proposed deep interface & seam, deletion-test verdict, and exact test seam proving zero behavior regression.
 - Once the user picks a candidate, settle any open interface/seam choices via frontier grilling in [Deep Frame](../deep-frame/SKILL.md) before editing code (or sequence wide call-site migrations as Expand–Contract).
 

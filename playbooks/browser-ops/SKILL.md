@@ -14,23 +14,23 @@ description: >-
 
 Audit before mutating. Never print saved credentials, cookies, tokens, or personal emails.
 
-- **Background prewarm shutdown invariant:** On Linux desktops running a browser prewarm systemd user service (e.g., `--no-startup-window --keep-alive-for-test`), closing windows does **not** exit Chrome. Before any offline SQLite/JSON write:
-  1. Stop the user prewarm service (`systemctl --user stop <browser-prewarm>.service`).
-  2. Confirm `pgrep -x chrome` returns empty (never use `pgrep -f` with a command string that matches your own shell; a leftover `SingletonLock` symlink is stale once its target PID is dead).
-  3. Restart the prewarm service afterward.
+- **Background prewarm shutdown invariant (if you run one):** On Linux desktops where a browser prewarm systemd user service is configured (e.g., `--no-startup-window --keep-alive-for-test`), closing windows does **not** exit Chrome. Before any offline SQLite/JSON write:
+  1. If you run a prewarm service, stop it first (`systemctl --user stop <browser-prewarm>.service`).
+  2. Confirm no Chrome process remains running (`pgrep -x chrome` on Linux or `pgrep -x "Google Chrome"` on macOS returns empty; never use `pgrep -f` with a command string that matches your own shell; a leftover `SingletonLock` symlink is stale once its target PID is dead).
+  3. Restart the prewarm service afterward (if applicable).
 - **`AccountBookmarks` vs local `Bookmarks` (Chrome 134+ account storage):** Signed-in profiles store synced bookmarks in `AccountBookmarks` (carrying `sync_metadata`) paired with OSCrypt-encrypted `EncryptedAccountBookmarks2` (`v11` prefix). **Never edit `AccountBookmarks` raw on disk** — it desyncs from `EncryptedAccountBookmarks2` and Google Sync. Mutate signed-in bookmarks through Chrome (`chrome://bookmarks` or `chrome.bookmarks`); only unsigned/local profiles safely accept offline `Bookmarks` JSON edits.
 - **HMAC-protected `Preferences`:** Chrome signs sensitive keys in `Preferences["protection"]["macs"]` + `Secure Preferences` (`homepage`, `session.*`, `default_search_provider_data`, `pinned_tabs`, `extensions.settings`, `profile.content_settings`, `account_values.*`). Use managed policies instead of raw JSON edits for enforced settings.
 - **Profile account-type trap (`Local State`):** `profile.info_cache.<dir>.hosted_domain` holds the literal string `"NO_HOSTED_DOMAIN"` for consumer Gmail accounts — never check `bool(hosted_domain)`. Treat an account as workspace-hosted only when `hosted_domain not in ("", "NO_HOSTED_DOMAIN", None)`.
 - **Backup before destructive steps:** Copy `AccountBookmarks`, `EncryptedAccountBookmarks2`, `BookmarkMergedSurfaceOrdering`, and `Favicons` (`chmod 600`), plus export a Netscape HTML backup before wiping bookmarks.
 - **Live SQLite reads:** When inspecting `Favicons` or `Login Data` while Chrome is running, copy the DB together with any `-journal`, `-wal`, and `-shm` files into a temporary directory before opening.
 
-## 2. Managed Policies (1Password-Only & Minimal Privacy)
+## 2. Managed Policies (Example Hardening Policy)
 
-System policies live in `/etc/opt/chrome/policies/managed/` (`root:root`, `0644`) on Linux and apply to **all** existing and future Chrome profiles without fighting Google Sync.
+Managed system policies apply across **all** existing and future Chrome profiles without fighting Google Sync:
+- **Linux:** `/etc/opt/chrome/policies/managed/` (`root:root`, `0644`; Chromium: `/etc/chromium/policies/managed/`). **Never modify distro-managed policy files** in that directory—place user overrides in a dedicated file such as `/etc/opt/chrome/policies/managed/user-privacy.json`, installed via `sudo` (if prompting via a secret helper, deliver via file/stdin rather than argv, then `sudo -S -p '' install -m 644 -o root -g root <src> /etc/opt/chrome/policies/managed/user-privacy.json < "$file"`).
+- **macOS:** Deploy via MDM/configuration profile or `/Library/Managed Preferences/com.google.Chrome.plist` (`plutil` / `defaults`).
 
-- **Never modify distro-managed policy files** in `/etc/opt/chrome/policies/managed/`. Place user overrides in a dedicated file `/etc/opt/chrome/policies/managed/user-privacy.json`.
-- Install via `sudo` (if prompting via a secret helper, deliver via file/stdin rather than argv, then `sudo -S -p '' install -m 644 -o root -g root <src> /etc/opt/chrome/policies/managed/user-privacy.json < "$file"`).
-- **Recommended non-work-breaking baseline:**
+- **Optional non-work-breaking hardening baseline:** Only set `PasswordManagerEnabled`, `AutofillCreditCardEnabled`, and `AutofillAddressEnabled` to `false` if you use an external password manager (e.g., 1Password, Bitwarden, KeePassXC); omit those three keys if you want Chrome's built-in password manager or autofill.
 
 ```json
 {
@@ -61,7 +61,7 @@ System policies live in `/etc/opt/chrome/policies/managed/` (`root:root`, `0644`
   - Omits `PERSONAL_TOOLBAR_FOLDER="true"` on `Favorites` (causing Chrome to nest imports inside `Imported/Favorites`).
   - Often includes duplicate loose root URLs, empty folders (`Bookmarks Menu`, `untitled folder`), and stale-tab-title bugs (bookmarks saved with the previous tab's title).
   - Always audit loose root URLs against folder URLs, deduplicate service-equivalent URLs, fix stale/raw-URL titles, and wrap toolbar nodes in `<DT><H3 PERSONAL_TOOLBAR_FOLDER="true">Bookmarks bar</H3>`.
-- **Profile separation rule:** Keep personal/portable links (AI accounts, homelab, hardware/edge dev, finance, study) in the personal profile and employer-internal SSO links in a disposable work profile so employer transitions are a clean profile delete + recreate.
+- **Profile separation rule:** Keep personal/portable links (AI accounts, personal projects, hardware/edge dev, finance, study) in the personal profile and employer-internal SSO links in a disposable work profile so employer transitions are a clean profile delete + recreate.
 - **Chrome 159 HTML importer quirks (empirically verified):**
   - **Entity escaping:** Escape only `&`, `<`, `>` in `<A>`/`<H3>` text (and `"` in `HREF="..."`). **Never** emit `&#x27;` or `&quot;` in link text — Chrome's HTML importer leaves `&#x27;` unescaped verbatim in imported titles.
   - **Icon-only "Hide Title" bar:** Empty `<DT><A HREF="..."></A>` imports cleanly as `name: ""` (icon-only on the Bookmarks Bar). Keep **full names on folders** (all Chrome folders share one generic icon), **full titles inside folders** (dropdown readability + Omnibox search), and minimal disambiguator labels on top-bar pins that share an identical favicon or fallback icon.
@@ -85,6 +85,6 @@ Modern Chrome Bookmark Manager HTML imports largely ignore `ICON="data:image/png
 
 ## 5. Verification Checklist
 
-- **Policy:** `python3 -m json.tool /etc/opt/chrome/policies/managed/user-privacy.json` succeeds; file is `0644 root:root`; check `chrome://policy` shows zero unrecognized/error entries.
+- **Policy:** Validate your policy file (e.g., on Linux, `python3 -m json.tool /etc/opt/chrome/policies/managed/user-privacy.json` succeeds with `0644 root:root`; on macOS, `plutil -lint "/Library/Managed Preferences/com.google.Chrome.plist"` if applicable) and confirm `chrome://policy` shows zero unrecognized/error entries.
 - **Bookmarks:** Round-trip HTML parse proves zero lost URLs, zero duplicates, balanced `<DL><p>`, clean entities.
 - **Favicons:** Post-restart read-only check confirms `PRAGMA integrity_check = ok`, no leftover large `-journal`, and `top-bar` + `all` mapped counts match expectations.

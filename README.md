@@ -53,7 +53,9 @@ These practices come from running multi-machine, multi-harness setups (Claude Co
 When asked to start or bootstrap a new repository using this standard, set up the following on commit #1—no global install, no copied generic gate scripts:
 
 1. **Root files (minimal & self-contained):**
-   - `README.md` — concise pitch, how to run/verify, and links to code/decisions.
+   - `README.md` — opens with the Bulkhead Studio header, followed by a concise pitch, how to run/verify, and links to code/decisions:
+     - **Hero banner SVG:** centered `<p align="center"><img src="assets/<repo>-banner.svg" width="820" ... /></p>` — `1280×320` dark+light-theme-safe card (`rx="18"`, `#171b24` → `#08090d` radial surface, `#252a35` 1px stroke, `#f2ede4` display wordmark + `#8b877f` whisper subtitle on left, geometric mark + subtle accent aura on right; see [`assets/agent-os-banner.svg`](assets/agent-os-banner.svg)).
+     - **Badge strip:** centered `<p align="center">` `img.shields.io` flat-square badges (`style=flat-square&labelColor=101116`, Bulkhead tokens `#efe9df` / `#3f9972` / one repo accent) linking to CI/checks, `DECISIONS.md`, `SECURITY.md`, and `LICENSE`.
    - `AGENTS.md` (`<= 40` lines) — only non-discoverable build/test/verify commands, hard domain invariants/landmines, and this methodology line:
      > Follow BPINP (Best Part Is No Part) — keep changes clean and minimal, and research SOTA / existing solutions outside the repo before reinventing the wheel.
    - `CLAUDE.md` — exact one-line pointer: `@AGENTS.md`

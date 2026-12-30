@@ -69,10 +69,12 @@ When asked to start or bootstrap a new repository using this standard, set up th
 3. **Domain invariants & privacy:**
    - Add a focused `scripts/check-invariants.py` (with `--self-test` negative controls proving each rule catches a synthetic violation) as soon as the repo has real structural or safety invariants to protect.
    - For **public repos**, ensure GitHub Secret Scanning & Push Protection are enabled (org-wide or per-repo), and optionally copy standalone [`skills/repo-knowledge-stack/scripts/check-private.sh`](skills/repo-knowledge-stack/scripts/check-private.sh) for local leak/PII checks.
-   - Optional fast pre-push hook (`.githooks/pre-push`, `< 5s` — typecheck + invariants only, never multi-minute suites).
-4. **Skills (only when earned):**
+4. **Solo Git workflow & Shift-Left local gate:**
+   - **Direct linear `main` by default (no PR theater or merge commits):** Default solo repos to local work directly on `main` (`merge.ff = only`, `fetch.prune = true`, GitHub `delete_branch_on_merge = true`; in T3 Code: `defaultThreadEnvMode: "local"` + `autoPull: true`). Reserve **ephemeral worktrees** strictly for true concurrent multi-agent waves/delegates, where one coordinator cherry-picks verified commits linearly onto `main`, runs gates, pushes, and immediately removes the worktrees.
+   - **Fast Shift-Left local gate (`.githooks/pre-push`):** Track a `<10s` `.githooks/pre-push` (fast invariants / `check-private` / typecheck—never multi-minute suites), wired via `core.hooksPath = .githooks` (and `package.json` `prepare` in JS/TS repos) instead of slow PR CI gates, paired with one concise `Git:` line in `AGENTS.md` (strict direct-on-`main` vs. direct + ephemeral concurrent worktrees).
+5. **Skills (only when earned):**
    - Start with `0` repo skills unless a genuinely multi-step workflow already exists. When adding any skill under `.agents/skills/<name>/SKILL.md`, commit `.claude/skills -> ../.agents/skills`.
-5. **OSS hygiene check:** Confirm zero personal hostnames, LAN IPs, private tool routing, or personal context entered the repo before the first push.
+6. **OSS hygiene check:** Confirm zero personal hostnames, LAN IPs, private tool routing, or personal context entered the repo before the first push.
 
 ## Curated skills & playbooks (cherry-pick, don't hoard)
 

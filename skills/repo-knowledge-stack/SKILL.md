@@ -31,7 +31,7 @@ Duplicating volatile constants, counts, ports, or wire schemas in Markdown cause
   - **Dead code:** Rust `[lints.rust] dead_code = "deny"` / `unused_imports = "deny"`, TypeScript `noUnusedLocals` & `noUnusedParameters`, Python `ruff check --select F401,F841,F811`, Swift compiler warnings.
   - **Secrets & privacy:** Turn on GitHub Secret Scanning & Push Protection on public repos, and optionally vendor the standalone zero-dep [`scripts/check-private.sh`](scripts/check-private.sh) when a public repo needs local RFC 5737 / signing-PII / key checks.
   - **Domain invariants:** Put repo-specific structural rules in `scripts/check-invariants.py` with `--self-test` negative controls proving every check actually catches a synthetic defect.
-  - **Fast pre-push hook (optional):** Keep pre-push hooks under a few seconds (typecheck + invariants, not 5-minute full suites).
+  - **Solo linear `main` + fast pre-push gate:** Default solo repos to direct linear commits on `main` (`merge.ff = only`, `fetch.prune = true`, `delete_branch_on_merge = true`; T3 `defaultThreadEnvMode: "local"` + `autoPull: true`), using ephemeral worktrees only for true concurrent multi-agent waves (sole coordinator cherry-picks linearly onto `main`, runs gates, pushes, and deletes worktrees immediately). Guard pushes with a tracked `<10s` `.githooks/pre-push` (invariants/privacy/typecheck, wired via `core.hooksPath = .githooks` / `package.json` `prepare`) plus a 1-line `Git:` rule in `AGENTS.md`.
 
 ## Migrating Legacy Repositories
 1. **Inventory first:** Run `git ls-files '*.md'` and inspect build/CI/test consumers before moving anything. Preserve unrelated dirty edits.
